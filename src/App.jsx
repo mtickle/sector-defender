@@ -1,72 +1,358 @@
-import React, { useState } from 'react';
-import { HashRouter, Routes, Route, Link } from 'react-router-dom';
-import { Activity, Rocket, Info, Home as HomeIcon } from 'lucide-react';
-import { ErrorBoundary } from '@components/ErrorBoundary';
+import { useEffect, useRef, useState } from "react";
+import { AudioSynth } from "./engine/AudioSynth";
+import { SectorSimulation } from "./engine/SectorSimulation";
+import { TacticalTriageAI } from "./engine/TacticalTriageAI";
+import { SectorCanvas } from "./components/SectorCanvas";
 
-function Home() {
-  const [count, setCount] = useState(0);
-  const appName = import.meta.env.VITE_APP_NAME || "Vite + React";
-
-  return (
-    <div className="relative z-10 text-center">
-      <div className="inline-flex items-center justify-center p-2 bg-slate-800 rounded-lg mb-6 border border-slate-700">
-        <Activity className="w-4 h-4 text-green-500 animate-pulse mr-2" />
-        <span className="text-xs font-mono text-slate-400">SYSTEM ONLINE</span>
-      </div>
-
-      <h1 className="text-4xl font-black mb-2 bg-gradient-to-r from-cyan-400 to-violet-500 bg-clip-text text-transparent">
-        {appName}
-      </h1>
-      
-      <p className="text-slate-400 mb-8 text-lg">
-        Zero config. Maximum speed. <br/>
-        <span className="text-sm opacity-50">Tailwind v4 + Vite + GitHub Actions + Router</span>
-      </p>
-
-      <button 
-        onClick={() => setCount(c => c + 1)}
-        className="flex items-center justify-center gap-2 w-full py-3 px-6 bg-white text-slate-950 font-bold rounded-lg transition-all hover:bg-cyan-50 hover:scale-[1.02] active:scale-[0.98] mb-4"
-      >
-        <Rocket className="w-5 h-5" />
-        Deployments Count: {count}
-      </button>
-
-      <Link to="/about" className="inline-flex items-center gap-2 text-cyan-400 hover:text-cyan-300 transition-colors">
-        <Info className="w-4 h-4" />
-        View About Page
-      </Link>
-    </div>
-  );
-}
-
-function About() {
-  return (
-    <div className="relative z-10 text-center">
-      <h2 className="text-2xl font-bold mb-4 text-white">About This App</h2>
-      <p className="text-slate-400 mb-8">This route was rendered perfectly using HashRouter, which guarantees it will not break when deployed to GitHub Pages.</p>
-      <Link to="/" className="inline-flex items-center gap-2 text-violet-400 hover:text-violet-300 transition-colors">
-        <HomeIcon className="w-4 h-4" />
-        Back to Home
-      </Link>
-    </div>
-  );
-}
+const UPGRADE_META = [
+  { key: "fireRate", hotkey: "1", title: "FIRE RATE" },
+  { key: "damage", hotkey: "2", title: "DAMAGE" },
+  { key: "turnSpeed", hotkey: "3", title: "TURN SPD" },
+  { key: "shield", hotkey: "4", title: "SHIELD CAP" },
+];
 
 export default function App() {
+  const audioRef = useRef(null);
+  const simRef = useRef(null);
+  const aiRef = useRef(null);
+
+  if (!audioRef.current) audioRef.current = new AudioSynth();
+  if (!simRef.current) simRef.current = new SectorSimulation(audioRef.current);
+  if (!aiRef.current) aiRef.current = new TacticalTriageAI();
+
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const [policy, setPolicy] = useState("BALANCED");
+  const [muted, setMuted] = useState(false);
+  const [hud, setHud] = useState(() => simRef.current.getHudState());
+  const [levelBanner, setLevelBanner] = useState(null);
+  const [postMortem, setPostMortem] = useState(null);
+
+  // Wire wave-up and game-over callbacks
+  useEffect(() => {
+    const sim = simRef.current;
+    let bannerTimer;
+
+    sim.onWaveUp = (info) => {
+      setLevelBanner({ ...info, key: Date.now() });
+      clearTimeout(bannerTimer);
+      bannerTimer = setTimeout(() => setLevelBanner(null), 3000);
+    };
+
+    sim.onGameOver = (report) => {
+      setPostMortem(report);
+    };
+
+    // Sync React HUD state at 15Hz (decoupled from 60fps canvas loop)
+    const hudInterval = setInterval(() => {
+      setHud(sim.getHudState());
+    }, 66);
+
+    return () => {
+      clearTimeout(bannerTimer);
+      clearInterval(hudInterval);
+    };
+  }, []);
+
+  // Keyboard shortcuts (1-4 upgrades, E for EMP)
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const sim = simRef.current;
+      if (!sim) return;
+      if (e.key === "1") sim.buyUpgrade("fireRate");
+      if (e.key === "2") sim.buyUpgrade("damage");
+      if (e.key === "3") sim.buyUpgrade("turnSpeed");
+      if (e.key === "4") sim.buyUpgrade("shield");
+      if (e.key.toLowerCase() === "e") {
+        sim.applyCommand({ triggerEmp: true }, 0);
+      }
+      setHud(sim.getHudState());
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const handlePolicyChange = (nextPolicy) => {
+    setPolicy(nextPolicy);
+    aiRef.current.setPolicy(nextPolicy);
+  };
+
+  const handleRedeploy = () => {
+    simRef.current.reset();
+    setPostMortem(null);
+    setLevelBanner(null);
+    setHud(simRef.current.getHudState());
+  };
+
+  const shieldPct = Math.round((hud.shield / Math.max(1, hud.maxShield)) * 100);
+
   return (
-    <ErrorBoundary>
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-white p-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-8 max-w-md w-full shadow-2xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 rounded-full bg-cyan-500 blur-3xl opacity-10 pointer-events-none"></div>
-          <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-64 h-64 rounded-full bg-violet-500 blur-3xl opacity-10 pointer-events-none"></div>
-          <HashRouter>
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/about" element={<About />} />
-            </Routes>
-          </HashRouter>
-        </div>
+    <div className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[#050811] text-slate-100">
+      {/* FULL-SCREEN RADAR CANVAS LAYER */}
+      <div className="absolute inset-0 z-0">
+        <SectorCanvas
+          simRef={simRef}
+          aiRef={aiRef}
+          aiEnabled={aiEnabled}
+          lockedTarget={aiRef.current?.lockedTarget}
+        />
       </div>
-    </ErrorBoundary>
+
+      {/* COMPACT TOP TELEMETRY HUD */}
+      <header className="relative z-10 mx-auto w-full max-w-2xl px-3 pt-2.5">
+        <div className="rounded-xl border border-cyan-500/25 bg-slate-950/80 px-3 py-2 backdrop-blur-md">
+          <div className="grid grid-cols-3 items-center gap-2 font-mono tabular-nums">
+            <div>
+              <div className="text-[10px] tracking-widest text-slate-400">
+                SCORE
+              </div>
+              <div className="font-display text-base font-extrabold text-cyan-300 sm:text-lg">
+                {hud.score.toLocaleString()}
+              </div>
+            </div>
+            <div className="text-center">
+              <div className="text-[10px] tracking-widest text-slate-400">
+                CREDITS
+              </div>
+              <div className="font-display text-base font-extrabold text-emerald-400 sm:text-lg">
+                {hud.credits.toLocaleString()} CR
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="text-[10px] tracking-widest text-slate-400">
+                COMBO
+              </div>
+              <div className="font-display text-base font-extrabold text-amber-400 sm:text-lg">
+                {hud.combo.toFixed(1)}x
+              </div>
+            </div>
+          </div>
+
+          {/* Shield & Wave Progress Bar */}
+          <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-slate-800/80 pt-1.5 font-mono text-[11px] tabular-nums">
+            <span
+              className={
+                shieldPct < 30
+                  ? "font-bold text-rose-400 animate-pulse"
+                  : "text-sky-300"
+              }
+            >
+              SHIELD {hud.shield}/{hud.maxShield}
+            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-indigo-300">
+                WAVE {hud.wave} ({hud.wavePct}%)
+              </span>
+              <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full bg-cyan-400 transition-all duration-150"
+                  style={{ width: `${hud.wavePct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* CONTROL BAR: AI TOGGLE, POLICY & EMP */}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 font-mono text-[11px]">
+          <button
+            onClick={() => setAiEnabled((v) => !v)}
+            className={`rounded-lg border px-2.5 py-1.5 font-bold tracking-wider transition ${
+              aiEnabled
+                ? "border-emerald-400/50 bg-emerald-950/75 text-emerald-300"
+                : "border-amber-400/60 bg-amber-950/75 text-amber-300"
+            }`}
+          >
+            {aiEnabled ? "● AI: AUTO" : "● MANUAL"}
+          </button>
+
+          {aiEnabled && (
+            <div className="flex rounded-lg border border-slate-700/80 bg-slate-950/80 p-0.5">
+              {["BALANCED", "GREEDY", "SURVIVAL"].map((p) => (
+                <button
+                  key={p}
+                  onClick={() => handlePolicyChange(p)}
+                  className={`rounded-md px-2 py-1 text-[10px] font-semibold transition ${
+                    policy === p
+                      ? "bg-cyan-500/25 text-cyan-200"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center gap-1.5">
+            <button
+              disabled={!hud.empReady}
+              onClick={() => {
+                simRef.current.applyCommand({ triggerEmp: true }, 0);
+                setHud(simRef.current.getHudState());
+              }}
+              className={`rounded-lg border px-2.5 py-1.5 font-bold transition ${
+                hud.empReady
+                  ? "border-cyan-400/60 bg-cyan-950/80 text-cyan-200 hover:bg-cyan-900/80"
+                  : "border-slate-800 bg-slate-950/60 text-slate-500"
+              }`}
+            >
+              {hud.empReady ? "EMP READY" : `EMP ${hud.empCooldown}s`}
+            </button>
+
+            <button
+              onClick={() => setMuted(audioRef.current.toggleMute())}
+              className="rounded-lg border border-slate-700/80 bg-slate-950/80 px-2 py-1.5 text-slate-300"
+              aria-label="Toggle audio"
+            >
+              {muted ? "🔇" : "🔊"}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* NON-BLOCKING 3.0s ZOOM-IN / ZOOM-OUT LEVEL-UP BANNER */}
+      {levelBanner && (
+        <div
+          key={levelBanner.key}
+          className="pointer-events-none fixed inset-x-0 top-32 z-20 flex justify-center px-4"
+        >
+          <div className="animate-levelup w-full max-w-xs overflow-hidden rounded-xl border border-cyan-400/70 bg-slate-950/90 px-4 py-3 text-center shadow-[0_0_30px_rgba(34,211,238,0.3)] backdrop-blur-md">
+            <div className="font-mono text-[10px] tracking-[0.25em] text-cyan-300">
+              SECTOR CLEARED
+            </div>
+            <div className="font-display mt-0.5 text-xl font-black tracking-wider text-white">
+              WAVE {levelBanner.wave}
+            </div>
+            <div className="mt-1 font-mono text-xs text-emerald-300">
+              +{levelBanner.waveBonus.toLocaleString()} PTS • +
+              {levelBanner.crBonus} CR
+            </div>
+            <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="animate-shrink-3s h-full bg-gradient-to-r from-cyan-400 to-emerald-400" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SPACER */}
+      <div className="flex-1" />
+
+      {/* BOTTOM 4-PANEL GLOWING CREDIT UPGRADE DOCK */}
+      <footer className="relative z-10 mx-auto w-full max-w-2xl px-3 pb-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {UPGRADE_META.map(({ key, hotkey, title }) => {
+            const u = hud.upgrades[key];
+            const canAfford = hud.credits >= u.cost && !hud.gameOver;
+            return (
+              <button
+                key={key}
+                onClick={() => {
+                  if (simRef.current.buyUpgrade(key)) {
+                    setHud(simRef.current.getHudState());
+                  }
+                }}
+                className={`flex flex-col justify-between rounded-xl border px-2.5 py-2 text-left font-mono transition active:scale-[0.98] ${
+                  canAfford
+                    ? "border-emerald-400/80 bg-emerald-950/70 shadow-[0_0_18px_rgba(16,185,129,0.28)]"
+                    : "border-slate-800/90 bg-slate-950/80 opacity-75"
+                }`}
+              >
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-bold text-slate-200">
+                    [{hotkey}] {title}
+                  </span>
+                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-cyan-300">
+                    LV {u.level}
+                  </span>
+                </div>
+                <div className="mt-1 text-xs font-semibold text-sky-300 tabular-nums">
+                  {u.stat}
+                </div>
+                <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums">
+                  <span
+                    className={
+                      canAfford
+                        ? "font-bold text-emerald-300"
+                        : "text-slate-400"
+                    }
+                  >
+                    {u.cost.toLocaleString()} CR
+                  </span>
+                  {canAfford && (
+                    <span className="animate-pulse text-[9px] font-bold tracking-wider text-amber-300">
+                      BUY
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </footer>
+
+      {/* TACTICAL POST-MORTEM MODAL */}
+      {postMortem && (
+        <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl border border-rose-500/50 bg-slate-900/95 p-5 text-center shadow-2xl">
+            <div className="font-mono text-xs tracking-[0.25em] text-rose-400">
+              CORE BREACH DETECTED
+            </div>
+            <h2 className="font-display mt-1 text-2xl font-black text-white">
+              SECTOR LOST
+            </h2>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-left font-mono text-xs tabular-nums">
+              <div>
+                <div className="text-[10px] text-slate-400">FINAL SCORE</div>
+                <div className="font-bold text-cyan-300">
+                  {postMortem.score.toLocaleString()}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400">WAVE REACHED</div>
+                <div className="font-bold text-indigo-300">
+                  WAVE {postMortem.wave}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400">
+                  TARGETS CLEARED
+                </div>
+                <div className="font-bold text-slate-200">
+                  {postMortem.kills}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400">
+                  TRIAGE EFFICIENCY
+                </div>
+                <div className="font-bold text-amber-300">
+                  {postMortem.triageRatio}%
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400">ACCURACY</div>
+                <div className="font-bold text-sky-300">
+                  {postMortem.accuracy}%
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400">CREDITS EARNED</div>
+                <div className="font-bold text-emerald-400">
+                  {postMortem.creditsEarned.toLocaleString()} CR
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={handleRedeploy}
+              className="font-display mt-5 w-full rounded-xl bg-cyan-500 py-3 text-sm font-extrabold tracking-widest text-slate-950 shadow-lg shadow-cyan-500/25 transition hover:bg-cyan-400 active:scale-[0.98]"
+            >
+              REDEPLOY TURRET
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

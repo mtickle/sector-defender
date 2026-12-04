@@ -1,1 +1,62 @@
 @import "tailwindcss";
+
+@theme {
+  --font-display: "Orbitron", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: #050811;
+    color: #e2e8f0;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+}
+
+@keyframes levelUpZoomCycle {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  11% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  88% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes shrinkBar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.animate-levelup {
+  animation: levelUpZoomCycle 3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-shrink-3s {
+  transform-origin: left;
+  animation: shrinkBar 3s linear forwards;
+}
