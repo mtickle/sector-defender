@@ -127,6 +127,43 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled, lockedTarget }) {
         ctx.stroke();
       }
 
+      // Heat-Seeking Missiles
+      for (const m of sim.missiles) {
+        const ang = Math.atan2(m.vy, m.vx);
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = "#f59e0b";
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(7, 0);
+        ctx.lineTo(-5, -3.5);
+        ctx.lineTo(-3, 0);
+        ctx.lineTo(-5, 3.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Point-Defense Tesla Lightning Arcs
+      for (const arc of sim.teslaArcs) {
+        ctx.save();
+        ctx.strokeStyle = "#a5f3fc";
+        ctx.shadowColor = "#22d3ee";
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(arc.x1, arc.y1);
+        const midX = (arc.x1 + arc.x2) / 2 + (Math.random() - 0.5) * 22;
+        const midY = (arc.y1 + arc.y2) / 2 + (Math.random() - 0.5) * 22;
+        ctx.lineTo(midX, midY);
+        ctx.lineTo(arc.x2, arc.y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Threats & salvage targets
       for (const ent of sim.entities) {
         ctx.save();
@@ -245,6 +282,23 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled, lockedTarget }) {
 
         // 3. Rotating Ship Hull & Twin Railgun Barrels
         ctx.rotate(sim.turretAngle);
+
+        // Outboard Wingtip Pods (unlocked at Double Guns LV 2+)
+        if (sim.upgrades.multiGun >= 2) {
+          ctx.fillStyle = "#0f172a";
+          ctx.strokeStyle = "#34d399";
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(2, -17.5, 14, 3.5);
+          ctx.strokeRect(2, -17.5, 14, 3.5);
+          ctx.fillRect(2, 14, 14, 3.5);
+          ctx.strokeRect(2, 14, 14, 3.5);
+        }
+
+        // Centerline Heavy Lance (unlocked at Double Guns LV 3)
+        if (sim.upgrades.multiGun >= 3) {
+          ctx.fillStyle = "#38bdf8";
+          ctx.fillRect(14, -1.8, 16, 3.6);
+        }
 
         // Twin forward railgun barrels
         ctx.fillStyle = "#0f172a";

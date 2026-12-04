@@ -11,6 +11,19 @@ const UPGRADE_META = [
   { key: "shield", hotkey: "4", title: "SHIELD CAP" },
 ];
 
+const CORE_UPGRADES = [
+  { key: "fireRate", hotkey: "1", title: "FIRE RATE" },
+  { key: "damage", hotkey: "2", title: "DAMAGE" },
+  { key: "turnSpeed", hotkey: "3", title: "TURN SPD" },
+  { key: "shield", hotkey: "4", title: "SHIELD CAP" },
+];
+
+const ARSENAL_UPGRADES = [
+  { key: "multiGun", hotkey: "5", title: "MULTI-GUN" },
+  { key: "missiles", hotkey: "6", title: "SEEKERS" },
+  { key: "tesla", hotkey: "7", title: "TESLA ARC" },
+];
+
 export default function App() {
   const audioRef = useRef(null);
   const simRef = useRef(null);
@@ -62,6 +75,9 @@ export default function App() {
       if (e.key === "2") sim.buyUpgrade("damage");
       if (e.key === "3") sim.buyUpgrade("turnSpeed");
       if (e.key === "4") sim.buyUpgrade("shield");
+      if (e.key === "5") sim.buyUpgrade("multiGun");
+      if (e.key === "6") sim.buyUpgrade("missiles");
+      if (e.key === "7") sim.buyUpgrade("tesla");
       if (e.key.toLowerCase() === "e") {
         sim.applyCommand({ triggerEmp: true }, 0);
       }
@@ -238,21 +254,76 @@ export default function App() {
       <div className="flex-1" />
 
       {/* BOTTOM 4-PANEL GLOWING CREDIT UPGRADE DOCK */}
-      <footer className="relative z-10 mx-auto w-full max-w-2xl px-3 pb-3">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {UPGRADE_META.map(({ key, hotkey, title }) => {
+      <footer className="relative z-10 mx-auto w-full max-w-2xl space-y-1.5 px-3 pb-2.5">
+        {/* Row 1: Heavy Weapons Arsenal */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {ARSENAL_UPGRADES.map(({ key, hotkey, title }) => {
             const u = hud.upgrades[key];
-            const canAfford = hud.credits >= u.cost && !hud.gameOver;
+            const canAfford =
+              !u.maxed && hud.credits >= u.cost && !hud.gameOver;
             return (
               <button
                 key={key}
+                disabled={u.maxed}
                 onClick={() => {
                   if (simRef.current.buyUpgrade(key)) {
                     setHud(simRef.current.getHudState());
                   }
                 }}
-                className={`flex flex-col justify-between rounded-xl border px-2.5 py-2 text-left font-mono transition active:scale-[0.98] ${
-                  canAfford
+                className={`flex flex-col justify-between rounded-xl border px-2.5 py-1.5 text-left font-mono transition active:scale-[0.98] ${
+                  u.maxed
+                    ? "border-cyan-500/40 bg-cyan-950/40"
+                    : canAfford
+                    ? "border-amber-400/90 bg-amber-950/65 shadow-[0_0_18px_rgba(251,191,36,0.28)]"
+                    : "border-slate-800/90 bg-slate-950/80 opacity-75"
+                }`}
+              >
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-bold text-amber-200">
+                    [{hotkey}] {title}
+                  </span>
+                  <span className="rounded bg-slate-800 px-1 py-0.5 text-[9px] text-amber-300">
+                    {u.maxed ? "MAX" : `LV ${u.level}`}
+                  </span>
+                </div>
+                <div className="mt-0.5 flex items-center justify-between text-[11px] tabular-nums">
+                  <span className="font-semibold text-sky-300">{u.stat}</span>
+                  {!u.maxed && (
+                    <span
+                      className={
+                        canAfford
+                          ? "font-bold text-amber-300"
+                          : "text-slate-400"
+                      }
+                    >
+                      {u.cost.toLocaleString()} CR
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Row 2: Core Ship Systems */}
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          {CORE_UPGRADES.map(({ key, hotkey, title }) => {
+            const u = hud.upgrades[key];
+            const canAfford =
+              !u.maxed && hud.credits >= u.cost && !hud.gameOver;
+            return (
+              <button
+                key={key}
+                disabled={u.maxed}
+                onClick={() => {
+                  if (simRef.current.buyUpgrade(key)) {
+                    setHud(simRef.current.getHudState());
+                  }
+                }}
+                className={`flex flex-col justify-between rounded-xl border px-2.5 py-1.5 text-left font-mono transition active:scale-[0.98] ${
+                  u.maxed
+                    ? "border-cyan-500/40 bg-cyan-950/40"
+                    : canAfford
                     ? "border-emerald-400/80 bg-emerald-950/70 shadow-[0_0_18px_rgba(16,185,129,0.28)]"
                     : "border-slate-800/90 bg-slate-950/80 opacity-75"
                 }`}
@@ -261,26 +332,21 @@ export default function App() {
                   <span className="font-bold text-slate-200">
                     [{hotkey}] {title}
                   </span>
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-cyan-300">
-                    LV {u.level}
+                  <span className="rounded bg-slate-800 px-1 py-0.5 text-[9px] text-cyan-300">
+                    {u.maxed ? "MAX" : `LV ${u.level}`}
                   </span>
                 </div>
-                <div className="mt-1 text-xs font-semibold text-sky-300 tabular-nums">
-                  {u.stat}
-                </div>
-                <div className="mt-1 flex items-center justify-between text-[11px] tabular-nums">
-                  <span
-                    className={
-                      canAfford
-                        ? "font-bold text-emerald-300"
-                        : "text-slate-400"
-                    }
-                  >
-                    {u.cost.toLocaleString()} CR
-                  </span>
-                  {canAfford && (
-                    <span className="animate-pulse text-[9px] font-bold tracking-wider text-amber-300">
-                      BUY
+                <div className="mt-0.5 flex items-center justify-between text-[11px] tabular-nums">
+                  <span className="font-semibold text-sky-300">{u.stat}</span>
+                  {!u.maxed && (
+                    <span
+                      className={
+                        canAfford
+                          ? "font-bold text-emerald-300"
+                          : "text-slate-400"
+                      }
+                    >
+                      {u.cost.toLocaleString()} CR
                     </span>
                   )}
                 </div>

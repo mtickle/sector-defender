@@ -56,6 +56,16 @@ const ENTITY_TYPES = {
   },
 };
 
+const MAX_LEVELS = {
+  fireRate: 12,
+  damage: 15,
+  turnSpeed: 10,
+  shield: 12,
+  multiGun: 3,
+  missiles: 5,
+  tesla: 4,
+};
+
 export class SectorSimulation {
   constructor(audio) {
     this.audio = audio;
@@ -82,7 +92,10 @@ export class SectorSimulation {
     this.spawnTimer = 0.6;
 
     this.turretAngle = -Math.PI / 2;
+    this.barrelToggle = 1;
     this.fireCooldown = 0;
+    this.missileCooldown = 2.0;
+    this.teslaCooldown = 1.4;
     this.empCooldown = 0;
     this.empMaxCooldown = 14;
     this.hitFlash = 0;
@@ -96,11 +109,16 @@ export class SectorSimulation {
       damage: 0,
       turnSpeed: 0,
       shield: 0,
+      multiGun: 0, // 0=Alternating, 1=Twin Sync, 2=Quad Wing, 3=Penta Heavy
+      missiles: 0, // 0=Off, 1..5=Homing Salvo pods
+      tesla: 0, // 0=Off, 1..4=Close-in point-defense arc
     };
 
     this.shield = this.getMaxShield();
     this.entities = [];
     this.projectiles = [];
+    this.missiles = [];
+    this.teslaArcs = [];
     this.enemyBolts = [];
     this.particles = [];
     this.floatingTexts = [];
@@ -118,11 +136,9 @@ export class SectorSimulation {
     this.onGameOver = null;
   }
 
-  // Rebalanced asymptotic & curved upgrade formulas
   getFireRate() {
     const lvl = this.upgrades.fireRate;
-    // Starts at 4.5 shots/s, asymptotically approaches 15.5 shots/s
-    return 4.5 + 11.0 * (1 - Math.exp(-0.14 * lvl));
+    return 4.5 + 10.5 * (1 - Math.exp(-0.14 * lvl));
   }
 
   getDamage() {
@@ -132,7 +148,6 @@ export class SectorSimulation {
 
   getTurnSpeed() {
     const lvl = this.upgrades.turnSpeed;
-    // Starts at 4.8 rad/s, scales smoothly without instant 47 rad/s snapping
     return 4.8 + lvl * 1.45;
   }
 
@@ -145,19 +160,29 @@ export class SectorSimulation {
     return 620 + this.upgrades.damage * 14;
   }
 
+  isMaxed(key) {
+    return (this.upgrades[key] || 0) >= (MAX_LEVELS[key] || 99);
+  }
+
   getUpgradeCost(key) {
     const base = {
       fireRate: 60,
       damage: 65,
       turnSpeed: 50,
       shield: 55,
+      multiGun: 180,
+      missiles: 160,
+      tesla: 150,
     }[key];
+    const mult =
+      key === "multiGun" || key === "missiles" || key === "tesla" ? 1.85 : 1.42;
     const lvl = this.upgrades[key] || 0;
-    return Math.round(base * Math.pow(1.42, lvl));
+    return Math.round(base * Math.pow(mult, lvl));
   }
 
   buyUpgrade(key) {
-    if (this.gameOver || !(key in this.upgrades)) return false;
+    if (this.gameOver || !(key in this.upgrades) || this.isMaxed(key))
+      return false;
     const cost = this.getUpgradeCost(key);
     if (this.credits < cost) return false;
 
@@ -167,12 +192,18 @@ export class SectorSimulation {
     if (key === "shield") {
       this.shield = Math.min(this.getMaxShield(), this.shield + 45);
     }
+    if (key === "missiles" && this.upgrades.missiles === 1) {
+      this.missileCooldown = 0.2;
+    }
+    if (key === "tesla" && this.upgrades.tesla === 1) {
+      this.teslaCooldown = 0.2;
+    }
 
     this.audio?.playUpgrade();
     this._spawnFloatingText(
       this.width / 2,
-      this.height / 2 - 36,
-      `UPGRADE +1`,
+      this.height / 2 - 40,
+      `${key.toUpperCase()} LV ${this.upgrades[key]}`,
       "#34d399"
     );
     return true;
@@ -203,25 +234,150 @@ export class SectorSimulation {
     }
   }
 
-  _fireBolt() {
+  _spawnSingleProjectile(
+    forwardDist,
+    lateralOffset,
+    angleOffset = 0,
+    dmgScale = 1
+  ) {
     const cx = this.width / 2;
     const cy = this.height / 2;
     const speed = this.getBulletSpeed();
-    const muzzleDist = 24;
+    const angle = this.turretAngle + angleOffset;
+
+    const perpX = -Math.sin(this.turretAngle) * lateralOffset;
+    const perpY = Math.cos(this.turretAngle) * lateralOffset;
 
     this.projectiles.push({
       id: this.nextId++,
-      x: cx + Math.cos(this.turretAngle) * muzzleDist,
-      y: cy + Math.sin(this.turretAngle) * muzzleDist,
-      vx: Math.cos(this.turretAngle) * speed,
-      vy: Math.sin(this.turretAngle) * speed,
-      damage: this.getDamage(),
+      x: cx + Math.cos(this.turretAngle) * forwardDist + perpX,
+      y: cy + Math.sin(this.turretAngle) * forwardDist + perpY,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      damage: Math.round(this.getDamage() * dmgScale),
       life: 1.5,
       dead: false,
     });
-
     this.stats.shotsFired += 1;
+  }
+
+  _fireBolt() {
+    const gunTier = this.upgrades.multiGun;
+
+    if (gunTier === 0) {
+      // Alternating single railgun
+      this._spawnSingleProjectile(26, 7 * this.barrelToggle, 0, 1.0);
+      this.barrelToggle *= -1;
+    } else if (gunTier === 1) {
+      // Twin-Linked Sync: both main barrels fire simultaneously
+      this._spawnSingleProjectile(26, -7, 0, 0.85);
+      this._spawnSingleProjectile(26, 7, 0, 0.85);
+    } else if (gunTier === 2) {
+      // Quad Wing Pods: twin main + 2 outboard wingtip blasters
+      this._spawnSingleProjectile(26, -7, 0, 0.8);
+      this._spawnSingleProjectile(26, 7, 0, 0.8);
+      this._spawnSingleProjectile(16, -15, -0.045, 0.65);
+      this._spawnSingleProjectile(16, 15, 0.045, 0.65);
+    } else {
+      // Penta Heavy Array: center lance + twin main + outboard pods
+      this._spawnSingleProjectile(29, 0, 0, 1.0);
+      this._spawnSingleProjectile(26, -7, -0.02, 0.75);
+      this._spawnSingleProjectile(26, 7, 0.02, 0.75);
+      this._spawnSingleProjectile(16, -15, -0.065, 0.6);
+      this._spawnSingleProjectile(16, 15, 0.065, 0.6);
+    }
+
     this.audio?.playFire();
+  }
+
+  _launchMissileSalvo() {
+    const lvl = this.upgrades.missiles;
+    if (lvl <= 0) return;
+
+    const liveTargets = this.entities.filter((e) => !e.dead);
+    if (!liveTargets.length) return;
+
+    // Sort targets by triage priority so missiles hunt high-value/urgent targets
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    const ranked = [...liveTargets].sort((a, b) => {
+      const scoreA = a.points * 3 - Math.hypot(a.x - cx, a.y - cy) * 0.35;
+      const scoreB = b.points * 3 - Math.hypot(b.x - cx, b.y - cy) * 0.35;
+      return scoreB - scoreA;
+    });
+
+    const salvoCount = Math.min(lvl, 4);
+    for (let i = 0; i < salvoCount; i++) {
+      const target = ranked[i % ranked.length];
+      const side = i % 2 === 0 ? -1 : 1;
+      const launchAngle = this.turretAngle + side * (0.65 + i * 0.18);
+      const speed = 180;
+
+      this.missiles.push({
+        id: this.nextId++,
+        x: cx + Math.cos(launchAngle) * 18,
+        y: cy + Math.sin(launchAngle) * 18,
+        vx: Math.cos(launchAngle) * speed,
+        vy: Math.sin(launchAngle) * speed,
+        maxSpeed: 410 + lvl * 25,
+        turnRate: 6.5 + lvl * 0.8,
+        damage: Math.round(55 + lvl * 28 + this.upgrades.damage * 8),
+        splashRadius: 58 + lvl * 8,
+        targetId: target.id,
+        life: 3.4,
+        trailTimer: 0,
+        dead: false,
+      });
+    }
+  }
+
+  _triggerTeslaArc() {
+    const lvl = this.upgrades.tesla;
+    if (lvl <= 0) return;
+
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    const range = 135 + lvl * 24;
+
+    const candidates = this.entities
+      .filter((e) => !e.dead && e.kind !== "SALVAGE")
+      .map((e) => ({ ent: e, dist: Math.hypot(e.x - cx, e.y - cy) }))
+      .filter((item) => item.dist <= range)
+      .sort((a, b) => a.dist - b.dist);
+
+    if (!candidates.length) return;
+
+    // Chain up to `lvl` nearby threats
+    const maxTargets = Math.min(lvl, candidates.length);
+    let prevX = cx;
+    let prevY = cy;
+
+    for (let i = 0; i < maxTargets; i++) {
+      const target = candidates[i].ent;
+      if (target.dead) continue;
+
+      const arcDmg = Math.round(28 + lvl * 18);
+      target.hp -= arcDmg;
+      target.flash = 1;
+      // Micro-slow effect from electrostatic discharge
+      target.vx *= 0.82;
+      target.vy *= 0.82;
+
+      this.teslaArcs.push({
+        x1: prevX,
+        y1: prevY,
+        x2: target.x,
+        y2: target.y,
+        life: 0.16,
+      });
+
+      prevX = target.x;
+      prevY = target.y;
+
+      if (target.hp <= 0) {
+        this._killEntity(target, true);
+      }
+    }
   }
 
   _detonateEmpPulse() {
@@ -278,12 +434,32 @@ export class SectorSimulation {
       if (this.comboTimer <= 0) this.combo = 1.0;
     }
 
-    // Update visual effects even during game over explosion
     this._updateEffects(clampedDt);
 
     if (this.gameOver) {
       this.destroyTimer += clampedDt;
       return;
+    }
+
+    // Autonomous Heat-Seeking Missile Pod Timer
+    if (this.upgrades.missiles > 0) {
+      this.missileCooldown -= clampedDt;
+      if (this.missileCooldown <= 0 && this.entities.length > 0) {
+        this._launchMissileSalvo();
+        this.missileCooldown = Math.max(
+          1.25,
+          3.1 - this.upgrades.missiles * 0.35
+        );
+      }
+    }
+
+    // Autonomous Point-Defense Tesla Coil Timer
+    if (this.upgrades.tesla > 0) {
+      this.teslaCooldown -= clampedDt;
+      if (this.teslaCooldown <= 0 && this.entities.length > 0) {
+        this._triggerTeslaArc();
+        this.teslaCooldown = Math.max(0.55, 1.55 - this.upgrades.tesla * 0.22);
+      }
     }
 
     // Spawning wave clusters
@@ -322,6 +498,63 @@ export class SectorSimulation {
         b.y > this.height + 40
       ) {
         b.dead = true;
+      }
+    }
+
+    // Move & guide Heat-Seeking Missiles
+    for (const m of this.missiles) {
+      if (m.dead) continue;
+      m.life -= clampedDt;
+      if (m.life <= 0) {
+        m.dead = true;
+        continue;
+      }
+
+      // Find locked target or re-acquire nearest live target
+      let target = this.entities.find((e) => !e.dead && e.id === m.targetId);
+      if (!target) {
+        let bestDist = Infinity;
+        for (const e of this.entities) {
+          if (e.dead) continue;
+          const d = Math.hypot(e.x - m.x, e.y - m.y);
+          if (d < bestDist) {
+            bestDist = d;
+            target = e;
+          }
+        }
+        if (target) m.targetId = target.id;
+      }
+
+      let currentAngle = Math.atan2(m.vy, m.vx);
+      if (target) {
+        // Predictive lead for homing missile
+        const dist = Math.hypot(target.x - m.x, target.y - m.y);
+        const leadTime = Math.min(0.6, dist / m.maxSpeed);
+        const aimX = target.x + target.vx * leadTime;
+        const aimY = target.y + target.vy * leadTime;
+        const desiredAngle = Math.atan2(aimY - m.y, aimX - m.x);
+
+        let diff = desiredAngle - currentAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = m.turnRate * clampedDt;
+        currentAngle +=
+          Math.abs(diff) <= maxTurn ? diff : Math.sign(diff) * maxTurn;
+      }
+
+      const currentSpeed = Math.min(
+        m.maxSpeed,
+        Math.hypot(m.vx, m.vy) + 320 * clampedDt
+      );
+      m.vx = Math.cos(currentAngle) * currentSpeed;
+      m.vy = Math.sin(currentAngle) * currentSpeed;
+      m.x += m.vx * clampedDt;
+      m.y += m.vy * clampedDt;
+
+      m.trailTimer -= clampedDt;
+      if (m.trailTimer <= 0) {
+        m.trailTimer = 0.03;
+        this._spawnParticles(m.x, m.y, "#f59e0b", 1);
       }
     }
 
@@ -387,7 +620,6 @@ export class SectorSimulation {
       ent.x += ent.vx * clampedDt;
       ent.y += ent.vy * clampedDt;
 
-      // Salvage pods cross the sector and escape cleanly off-screen
       if (ent.kind === "SALVAGE") {
         const margin = 70;
         if (
@@ -405,7 +637,6 @@ export class SectorSimulation {
 
       ent.age += clampedDt;
 
-      // Ship hull impact check
       const distToCenter = Math.hypot(ent.x - cx, ent.y - cy);
       if (distToCenter < ent.radius + 20) {
         ent.dead = true;
@@ -421,7 +652,7 @@ export class SectorSimulation {
       }
     }
 
-    // MARK-AND-SWEEP COLLISION PASS (safe at any fire rate)
+    // MARK-AND-SWEEP COLLISION: Railgun Projectiles
     for (const b of this.projectiles) {
       if (b.dead) continue;
       for (const ent of this.entities) {
@@ -439,13 +670,52 @@ export class SectorSimulation {
           if (ent.hp <= 0) {
             this._killEntity(ent, true);
           }
-          break; // Bullet is consumed; move to next bullet
+          break;
         }
       }
     }
 
-    // Single-pass sweep of all dead objects
+    // MARK-AND-SWEEP COLLISION: Heat-Seeking Missiles + Splash Damage
+    for (const m of this.missiles) {
+      if (m.dead) continue;
+      for (const ent of this.entities) {
+        if (ent.dead) continue;
+        const dx = m.x - ent.x;
+        const dy = m.y - ent.y;
+        const hitDist = ent.radius + 7;
+        if (dx * dx + dy * dy <= hitDist * hitDist) {
+          m.dead = true;
+          this.shockwaves.push({
+            x: m.x,
+            y: m.y,
+            radius: 6,
+            maxRadius: m.splashRadius,
+            alpha: 0.85,
+            color: "#f59e0b",
+          });
+          this._spawnParticles(m.x, m.y, "#f59e0b", 12);
+
+          // Splash damage to all entities inside blast radius
+          for (const other of this.entities) {
+            if (other.dead) continue;
+            const splashDist = Math.hypot(other.x - m.x, other.y - m.y);
+            if (splashDist <= m.splashRadius) {
+              const falloff = other.id === ent.id ? 1.0 : 0.65;
+              other.hp -= Math.round(m.damage * falloff);
+              other.flash = 1;
+              if (other.hp <= 0) {
+                this._killEntity(other, true);
+              }
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    // Single-pass sweep
     this.projectiles = this.projectiles.filter((b) => !b.dead);
+    this.missiles = this.missiles.filter((m) => !m.dead);
     this.enemyBolts = this.enemyBolts.filter((eb) => !eb.dead);
     this.entities = this.entities.filter((e) => !e.dead);
   }
@@ -463,7 +733,6 @@ export class SectorSimulation {
     );
     this.audio?.playExplosion(ent.kind === "MINE" || ent.kind === "PIRATE");
 
-    // EMP Mine chain-detonation (mark-and-sweep safe!)
     if (ent.kind === "MINE") {
       const chainRadius = 115;
       this.shockwaves.push({
@@ -584,7 +853,6 @@ export class SectorSimulation {
     let vx;
     let vy;
     if (template.kind === "SALVAGE") {
-      // Chord trajectory passing across the sector rather than straight at the core
       const chordOffset = (Math.random() < 0.5 ? 1 : -1) * (Math.PI * 0.24);
       const travelAngle = spawnAngle + Math.PI + chordOffset;
       vx = Math.cos(travelAngle) * maxSpeed;
@@ -684,12 +952,16 @@ export class SectorSimulation {
     }
     this.shockwaves = this.shockwaves.filter((sw) => sw.alpha > 0);
 
+    for (const arc of this.teslaArcs) {
+      arc.life -= dt;
+    }
+    this.teslaArcs = this.teslaArcs.filter((arc) => arc.life > 0);
+
     for (const ent of this.entities) {
       if (ent.flash > 0) ent.flash = Math.max(0, ent.flash - dt * 6);
     }
   }
 
-  // Strictly sanitized, read-only telemetry snapshot for the decoupled AI
   getSensorSnapshot() {
     return Object.freeze({
       cx: this.width / 2,
@@ -726,6 +998,7 @@ export class SectorSimulation {
       100,
       Math.round((this.waveResolved / Math.max(1, this.waveQuota)) * 100)
     );
+    const gunLabels = ["ALT-1", "TWIN-2", "QUAD-4", "PENTA-5"];
     return {
       score: this.score,
       credits: this.credits,
@@ -740,23 +1013,51 @@ export class SectorSimulation {
       upgrades: {
         fireRate: {
           level: this.upgrades.fireRate,
+          maxed: this.isMaxed("fireRate"),
           cost: this.getUpgradeCost("fireRate"),
           stat: `${this.getFireRate().toFixed(1)}/s`,
         },
         damage: {
           level: this.upgrades.damage,
+          maxed: this.isMaxed("damage"),
           cost: this.getUpgradeCost("damage"),
           stat: `${this.getDamage()} DMG`,
         },
         turnSpeed: {
           level: this.upgrades.turnSpeed,
+          maxed: this.isMaxed("turnSpeed"),
           cost: this.getUpgradeCost("turnSpeed"),
           stat: `${this.getTurnSpeed().toFixed(1)} r/s`,
         },
         shield: {
           level: this.upgrades.shield,
+          maxed: this.isMaxed("shield"),
           cost: this.getUpgradeCost("shield"),
           stat: `${this.getMaxShield()} MAX`,
+        },
+        multiGun: {
+          level: this.upgrades.multiGun,
+          maxed: this.isMaxed("multiGun"),
+          cost: this.getUpgradeCost("multiGun"),
+          stat: gunLabels[this.upgrades.multiGun],
+        },
+        missiles: {
+          level: this.upgrades.missiles,
+          maxed: this.isMaxed("missiles"),
+          cost: this.getUpgradeCost("missiles"),
+          stat:
+            this.upgrades.missiles === 0
+              ? "OFFLINE"
+              : `${Math.min(this.upgrades.missiles, 4)} PODS`,
+        },
+        tesla: {
+          level: this.upgrades.tesla,
+          maxed: this.isMaxed("tesla"),
+          cost: this.getUpgradeCost("tesla"),
+          stat:
+            this.upgrades.tesla === 0
+              ? "OFFLINE"
+              : `${this.upgrades.tesla}x ARC`,
         },
       },
     };
