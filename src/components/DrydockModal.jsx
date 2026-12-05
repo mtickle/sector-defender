@@ -2,6 +2,7 @@ import {
   HULL_PROFILES,
   getShipLevelUpCost,
   getPermUpgradeCost,
+  getPrestigeMultipliers,
 } from "../engine/MetaProgression";
 
 export function DrydockModal({
@@ -10,10 +11,18 @@ export function DrydockModal({
   onUpgradeShip,
   onBuyPerm,
   onSelectHull,
+  onPrestige,
   onNextRound,
 }) {
   const levelUpCost = getShipLevelUpCost(meta.shipLevel);
   const canLevelUp = meta.gems >= levelUpCost;
+  const pendingCores = roundSummary?.pendingCores || 0;
+  const canPrestige = pendingCores >= 5;
+
+  const currentMults = getPrestigeMultipliers(meta.quantumCores || 0);
+  const nextMults = getPrestigeMultipliers(
+    (meta.quantumCores || 0) + pendingCores
+  );
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
@@ -26,15 +35,72 @@ export function DrydockModal({
           <h2 className="font-display mt-0.5 text-2xl font-black text-white">
             ROUND {roundSummary.round} CLEARED
           </h2>
-          <div className="mt-2 inline-flex items-center gap-2 rounded-full border border-fuchsia-400/40 bg-fuchsia-950/60 px-3.5 py-1 font-mono text-xs font-bold text-fuchsia-300">
+          <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-fuchsia-400/40 bg-fuchsia-950/60 px-3.5 py-1 font-mono text-xs font-bold text-fuchsia-300">
             <span>+{roundSummary.gemsEarned} GEMS</span>
-            <span className="text-slate-400">|</span>
+            <span className="text-slate-500">|</span>
             <span className="text-white">BANK: {meta.gems} GEMS</span>
+            <span className="text-slate-500">|</span>
+            <span className="text-amber-300">LOADOUT KEPT</span>
+          </div>
+        </div>
+
+        {/* Quantum Core Prestige Card */}
+        <div className="mt-3.5 rounded-xl border border-amber-400/45 bg-gradient-to-br from-amber-950/50 via-slate-950 to-slate-950 p-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="font-mono text-[10px] font-bold tracking-wider text-amber-400">
+                PRESTIGE RANK {meta.prestigeCount || 0} •{" "}
+                {meta.quantumCores || 0} CORES BANKED
+              </div>
+              <div className="mt-0.5 font-mono text-xs text-slate-200 tabular-nums">
+                EARNINGS:{" "}
+                <span className="font-bold text-emerald-300">
+                  {currentMults.creditMult}x CR
+                </span>
+                {pendingCores > 0 && (
+                  <span className="text-amber-300">
+                    {" "}
+                    → {nextMults.creditMult}x
+                  </span>
+                )}{" "}
+                • DMG:{" "}
+                <span className="font-bold text-cyan-300">
+                  {currentMults.damageMult}x
+                </span>
+                {pendingCores > 0 && (
+                  <span className="text-amber-300">
+                    {" "}
+                    → {nextMults.damageMult}x
+                  </span>
+                )}
+              </div>
+              <div className="mt-1 font-mono text-[10px] leading-snug text-slate-400">
+                Resets to Round 1 & base CR upgrades. Keeps Cores, Gems, Ship
+                LV, Hulls & Codex Kills.
+              </div>
+            </div>
+
+            <button
+              disabled={!canPrestige}
+              onClick={onPrestige}
+              className={`shrink-0 rounded-xl px-3 py-2 text-center font-mono text-xs font-bold transition ${
+                canPrestige
+                  ? "bg-amber-400 text-slate-950 shadow-lg shadow-amber-400/25 hover:bg-amber-300 active:scale-95"
+                  : "bg-slate-800 text-slate-500"
+              }`}
+            >
+              PRESTIGE
+              <div className="text-[10px]">
+                {canPrestige
+                  ? `+${pendingCores} CORES`
+                  : `NEED 5 (${pendingCores}/5)`}
+              </div>
+            </button>
           </div>
         </div>
 
         {/* Ship Chassis Level-Up Card */}
-        <div className="mt-4 rounded-xl border border-cyan-500/35 bg-slate-950/85 p-3">
+        <div className="mt-3 rounded-xl border border-cyan-500/35 bg-slate-950/85 p-3">
           <div className="flex items-center justify-between">
             <div>
               <div className="font-mono text-[10px] text-cyan-400">
@@ -105,7 +171,7 @@ export function DrydockModal({
             {
               key: "startingCr",
               label: "REACTOR CAPACITOR",
-              desc: "+50 Starting CR per round",
+              desc: "+50 Starting CR on Prestige",
             },
             {
               key: "chassisArmor",
@@ -148,12 +214,12 @@ export function DrydockModal({
           })}
         </div>
 
-        {/* Launch Next Round CTA */}
+        {/* Continue Round CTA */}
         <button
           onClick={onNextRound}
           className="font-display mt-4 w-full rounded-xl bg-cyan-400 py-3 text-sm font-black tracking-widest text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98]"
         >
-          LAUNCH ROUND {roundSummary.round + 1}
+          CONTINUE TO ROUND {roundSummary.round + 1}
         </button>
       </div>
     </div>

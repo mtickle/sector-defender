@@ -1,0 +1,209 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AudioSynth } from "../engine/AudioSynth";
+import { SectorSimulation } from "../engine/SectorSimulation";
+import { TacticalTriageAI } from "../engine/TacticalTriageAI";
+import {
+  loadMeta,
+  saveMeta,
+  getShipLevelUpCost,
+  getPermUpgradeCost,
+} from "../engine/MetaProgression";
+
+const HOTKEY_MAP = {
+  1: "fireRate",
+  2: "damage",
+  3: "turnSpeed",
+  4: "shield",
+  5: "multiGun",
+  6: "missiles",
+  7: "tesla",
+};
+
+export function useSectorGame() {
+  const [meta, setMeta] = useState(() => loadMeta());
+  const audioRef = useRef(null);
+  const simRef = useRef(null);
+  const aiRef = useRef(null);
+
+  if (!audioRef.current) audioRef.current = new AudioSynth();
+  if (!simRef.current) {
+    simRef.current = new SectorSimulation(audioRef.current, meta);
+  }
+  if (!aiRef.current) aiRef.current = new TacticalTriageAI();
+
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const [policy, setPolicy] = useState("BALANCED");
+  const [muted, setMuted] = useState(false);
+  const [hud, setHud] = useState(() => simRef.current.getHudState());
+  const [roundSummary, setRoundSummary] = useState(null);
+  const [postMortem, setPostMortem] = useState(null);
+
+  const syncHud = useCallback(() => {
+    if (simRef.current) setHud(simRef.current.getHudState());
+  }, []);
+
+  // Wire simulation callbacks & 15Hz HUD polling
+  useEffect(() => {
+    const sim = simRef.current;
+
+    sim.onRoundComplete = (summary) => {
+      setMeta((prev) => {
+        const updated = saveMeta({
+          ...prev,
+          gems: prev.gems + summary.gemsEarned,
+          highestRound: Math.max(prev.highestRound || 1, summary.round + 1),
+          lifetimeKillsByKind: sim.getLifetimeKillsSnapshot(),
+        });
+        sim.meta = updated;
+        return updated;
+      });
+      setRoundSummary(summary);
+      syncHud();
+    };
+
+    sim.onGameOver = (report) => {
+      setMeta((prev) => {
+        const updated = saveMeta({
+          ...prev,
+          lifetimeKillsByKind: sim.getLifetimeKillsSnapshot(),
+        });
+        sim.meta = updated;
+        return updated;
+      });
+      setPostMortem(report);
+      syncHud();
+    };
+
+    const hudInterval = setInterval(syncHud, 66);
+    return () => clearInterval(hudInterval);
+  }, [syncHud]);
+
+  // Global keyboard shortcuts (1-7 upgrades, E for EMP)
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const sim = simRef.current;
+      if (!sim || roundSummary || postMortem) return;
+
+      const upgradeKey = HOTKEY_MAP[e.key];
+      if (upgradeKey) {
+        sim.buyUpgrade(upgradeKey);
+        syncHud();
+      } else if (e.key.toLowerCase() === "e") {
+        sim.applyCommand({ triggerEmp: true }, 0);
+        syncHud();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [roundSummary, postMortem, syncHud]);
+
+  const actions = {
+    toggleAi: () => setAiEnabled((v) => !v),
+
+    setPolicy: (nextPolicy) => {
+      setPolicy(nextPolicy);
+      aiRef.current.setPolicy(nextPolicy);
+    },
+
+    setDifficulty: (nextLevel) => {
+      const clamped = Math.max(0, Math.min(20, Number(nextLevel)));
+      setMeta((prev) => {
+        const nextMeta = saveMeta({ ...prev, difficulty: clamped });
+        if (simRef.current) simRef.current.meta = nextMeta;
+        return nextMeta;
+      });
+      syncHud();
+    },
+
+    toggleMute: () => setMuted(audioRef.current.toggleMute()),
+
+    triggerEmp: () => {
+      simRef.current.applyCommand({ triggerEmp: true }, 0);
+      syncHud();
+    },
+
+    buyUpgrade: (key) => {
+      if (simRef.current.buyUpgrade(key)) syncHud();
+    },
+
+    upgradeShip: () => {
+      const cost = getShipLevelUpCost(meta.shipLevel);
+      if (meta.gems < cost) return;
+      const nextMeta = saveMeta({
+        ...meta,
+        gems: meta.gems - cost,
+        shipLevel: meta.shipLevel + 1,
+      });
+      setMeta(nextMeta);
+      simRef.current.meta = nextMeta;
+      audioRef.current?.playUpgrade();
+    },
+
+    buyPermUpgrade: (key) => {
+      const rank = meta.permanentUpgrades[key] || 0;
+      const cost = getPermUpgradeCost(key, rank);
+      if (meta.gems < cost) return;
+      const nextMeta = saveMeta({
+        ...meta,
+        gems: meta.gems - cost,
+        permanentUpgrades: { ...meta.permanentUpgrades, [key]: rank + 1 },
+      });
+      setMeta(nextMeta);
+      simRef.current.meta = nextMeta;
+      audioRef.current?.playUpgrade();
+    },
+
+    selectHull: (hullId) => {
+      const nextMeta = saveMeta({ ...meta, selectedHull: hullId });
+      setMeta(nextMeta);
+      simRef.current.meta = nextMeta;
+    },
+
+    nextRound: () => {
+      const nextRoundNum = (roundSummary?.round || hud.round) + 1;
+      setRoundSummary(null);
+      simRef.current.startRound(nextRoundNum, meta, true);
+      syncHud();
+    },
+
+    retryRound: () => {
+      const currentRound = postMortem?.round || hud.round;
+      setPostMortem(null);
+      setRoundSummary(null);
+      simRef.current.startRound(currentRound, meta, true);
+      syncHud();
+    },
+
+    prestige: () => {
+      const earnedCores = simRef.current.getPendingQuantumCores();
+      if (earnedCores < 5) return;
+
+      const nextMeta = saveMeta({
+        ...meta,
+        quantumCores: (meta.quantumCores || 0) + earnedCores,
+        prestigeCount: (meta.prestigeCount || 0) + 1,
+        lifetimeKillsByKind: simRef.current.getLifetimeKillsSnapshot(),
+      });
+      setMeta(nextMeta);
+      setRoundSummary(null);
+      setPostMortem(null);
+      simRef.current.startRound(1, nextMeta, false);
+      audioRef.current?.playLevelUp();
+      syncHud();
+    },
+  };
+
+  return {
+    simRef,
+    aiRef,
+    meta,
+    hud,
+    aiEnabled,
+    policy,
+    muted,
+    roundSummary,
+    postMortem,
+    actions,
+  };
+}

@@ -1,4 +1,10 @@
-import { HULL_PROFILES, loadMeta } from "./MetaProgression";
+import {
+  HULL_PROFILES,
+  loadMeta,
+  getPrestigeMultipliers,
+  getDifficultyTuning,
+  createEmptyKillLedger,
+} from "./MetaProgression";
 
 const ENTITY_TYPES = {
   ASTEROID: {
@@ -56,16 +62,49 @@ const ENTITY_TYPES = {
     damage: 0,
     color: "#fbbf24",
   },
+  MIRV_CARRIER: {
+    kind: "MIRV_CARRIER",
+    label: "MIRV Pod",
+    points: 180,
+    credits: 65,
+    baseHp: 95,
+    radius: 19,
+    speed: 58,
+    damage: 28,
+    color: "#10b981",
+  },
+  DART: {
+    kind: "DART",
+    label: "Micro-Dart",
+    points: 65,
+    credits: 20,
+    baseHp: 18,
+    radius: 7,
+    speed: 255,
+    damage: 14,
+    color: "#fde047",
+  },
+  DREADNOUGHT: {
+    kind: "DREADNOUGHT",
+    label: "DREADNOUGHT",
+    points: 1200,
+    credits: 320,
+    baseHp: 850,
+    radius: 36,
+    speed: 85,
+    damage: 45,
+    color: "#fb923c",
+  },
 };
 
-const MAX_LEVELS = {
+const BASE_MAX_LEVELS = {
   fireRate: 12,
   damage: 15,
   turnSpeed: 10,
   shield: 12,
-  multiGun: 3,
-  missiles: 5,
-  tesla: 4,
+  multiGun: 3, // Fixed visual hardpoints (ALT-1 -> PENTA-5)
+  missiles: 5, // Fixed pod count
+  tesla: 4, // Fixed chain targets
 };
 
 export class SectorSimulation {
@@ -77,7 +116,12 @@ export class SectorSimulation {
     this.nextId = 1;
     this.onRoundComplete = null;
     this.onGameOver = null;
-    this.startRound(1, meta);
+    this.runCreditsEarned = 0;
+    this.lifetimeKillsByKind = {
+      ...createEmptyKillLedger(),
+      ...(meta?.lifetimeKillsByKind || {}),
+    };
+    this.startRound(1, meta, false);
   }
 
   setBounds(width, height) {
@@ -85,13 +129,39 @@ export class SectorSimulation {
     this.height = Math.max(320, height);
   }
 
-  startRound(roundNumber = 1, meta = this.meta) {
+  getDifficulty() {
+    return getDifficultyTuning(this.meta?.difficulty ?? 5);
+  }
+
+  getPendingQuantumCores() {
+    const fromCr = Math.floor(Math.pow(this.runCreditsEarned / 140, 0.78));
+    const fromRounds = Math.max(
+      0,
+      (this.round - 1) * 2 + (this.roundComplete ? 2 : 0)
+    );
+    return fromCr + fromRounds;
+  }
+
+  getLifetimeKillsSnapshot() {
+    return { ...this.lifetimeKillsByKind };
+  }
+
+  startRound(roundNumber = 1, meta = this.meta, preserveLoadout = true) {
     this.meta = meta;
     this.round = roundNumber;
-    this.roundKillTarget =
-      15 +
-      (roundNumber - 1) * 9 +
-      Math.floor(Math.pow(roundNumber - 1, 1.45) * 4);
+    this.isBossRound = roundNumber % 5 === 0;
+    this.bossSpawned = false;
+    this.bossDefeated = false;
+
+    const diff = this.getDifficulty();
+    const quotaScale = 1 + Math.max(0, diff.level - 5) * 0.08;
+    const baseTarget = this.isBossRound
+      ? 12 + roundNumber * 4
+      : 15 +
+        (roundNumber - 1) * 8 +
+        Math.floor(Math.pow(roundNumber - 1, 1.4) * 4);
+
+    this.roundKillTarget = Math.round(baseTarget * quotaScale);
     this.roundKills = 0;
     this.roundComplete = false;
 
@@ -100,17 +170,41 @@ export class SectorSimulation {
     const shipLvl = meta?.shipLevel || 1;
     const perm = meta?.permanentUpgrades || {};
 
-    this.score = 0;
-    this.credits = (shipLvl - 1) * 35 + (perm.startingCr || 0) * 50;
+    this.hullProfile = hull;
+    this.mutator = this._rollRoundMutator(roundNumber);
+
+    if (!preserveLoadout || !this.upgrades) {
+      this.score = 0;
+      this.runCreditsEarned = 0;
+      this.credits = (shipLvl - 1) * 35 + (perm.startingCr || 0) * 50;
+      this.upgrades = {
+        fireRate: Math.floor((shipLvl - 1) / 3),
+        damage: Math.floor((shipLvl - 1) / 2),
+        turnSpeed: Math.floor((shipLvl - 1) / 3),
+        shield: 0,
+        multiGun: hull.bonuses.multiGun,
+        missiles: hull.bonuses.missiles,
+        tesla: hull.bonuses.tesla,
+      };
+      this.shield = this.getMaxShield();
+    } else {
+      const repair = this.gameOver
+        ? this.getMaxShield()
+        : Math.round(this.getMaxShield() * 0.35);
+      this.shield = Math.min(
+        this.getMaxShield(),
+        Math.max(this.shield, 0) + repair
+      );
+    }
+
     this.combo = 1.0;
     this.comboTimer = 0;
     this.spawnTimer = 0.5;
-
     this.turretAngle = -Math.PI / 2;
     this.barrelToggle = 1;
     this.fireCooldown = 0;
-    this.missileCooldown = 1.5;
-    this.teslaCooldown = 1.1;
+    this.missileCooldown = 1.2;
+    this.teslaCooldown = 1.0;
     this.empCooldown = 0;
     this.empMaxCooldown = 14;
     this.hitFlash = 0;
@@ -119,20 +213,6 @@ export class SectorSimulation {
     this.gameOver = false;
     this.destroyTimer = 0;
 
-    this.mutator = this._rollRoundMutator(roundNumber);
-
-    this.upgrades = {
-      fireRate: Math.floor((shipLvl - 1) / 3),
-      damage: Math.floor((shipLvl - 1) / 2),
-      turnSpeed: Math.floor((shipLvl - 1) / 3),
-      shield: 0,
-      multiGun: hull.bonuses.multiGun,
-      missiles: hull.bonuses.missiles,
-      tesla: hull.bonuses.tesla,
-    };
-
-    this.hullProfile = hull;
-    this.shield = this.getMaxShield();
     this.entities = [];
     this.projectiles = [];
     this.missiles = [];
@@ -147,11 +227,19 @@ export class SectorSimulation {
       highValueKills: 0,
       shotsFired: 0,
       shotsHit: 0,
-      creditsEarned: this.credits,
+      creditsEarned: 0,
+      killsByKind: createEmptyKillLedger(),
     };
   }
 
   _rollRoundMutator(round) {
+    if (round % 5 === 0) {
+      return {
+        id: "BOSS_ENCOUNTER",
+        name: "DREADNOUGHT ALERT",
+        desc: "Clear escort to engage Sector Boss (2x Gems)",
+      };
+    }
     if (round === 1) {
       return {
         id: "STANDARD",
@@ -187,12 +275,14 @@ export class SectorSimulation {
   getFireRate() {
     const lvl = this.upgrades.fireRate;
     const mult = this.hullProfile?.bonuses?.fireRateMult || 1.0;
-    return (4.5 + 10.5 * (1 - Math.exp(-0.14 * lvl))) * mult;
+    return (4.5 + 9.5 * (1 - Math.exp(-0.12 * lvl))) * mult;
   }
 
   getDamage() {
     const lvl = this.upgrades.damage;
-    return Math.round(25 + lvl * 14 + lvl * lvl * 0.75);
+    const { damageMult } = getPrestigeMultipliers(this.meta?.quantumCores || 0);
+    const raw = 24 + lvl * 11 + Math.pow(lvl, 1.35) * 2.2;
+    return Math.round(raw * damageMult);
   }
 
   getTurnSpeed() {
@@ -212,8 +302,18 @@ export class SectorSimulation {
     return 620 + this.upgrades.damage * 14;
   }
 
+  getMaxLevel(key) {
+    const base = BASE_MAX_LEVELS[key] ?? 99;
+    if (key === "multiGun" || key === "missiles" || key === "tesla") {
+      return base;
+    }
+    const shipBonus = Math.max(0, (this.meta?.shipLevel || 1) - 1) * 2;
+    const prestigeBonus = (this.meta?.prestigeCount || 0) * 3;
+    return base + shipBonus + prestigeBonus;
+  }
+
   isMaxed(key) {
-    return (this.upgrades[key] || 0) >= (MAX_LEVELS[key] || 99);
+    return (this.upgrades[key] || 0) >= this.getMaxLevel(key);
   }
 
   getUpgradeCost(key) {
@@ -227,7 +327,7 @@ export class SectorSimulation {
       tesla: 150,
     }[key];
     const mult =
-      key === "multiGun" || key === "missiles" || key === "tesla" ? 1.85 : 1.42;
+      key === "multiGun" || key === "missiles" || key === "tesla" ? 1.85 : 1.44;
     const lvl = this.upgrades[key] || 0;
     return Math.round(base * Math.pow(mult, lvl));
   }
@@ -382,13 +482,15 @@ export class SectorSimulation {
     });
 
     const salvoCount = Math.min(lvl, 4);
+    const { damageMult } = getPrestigeMultipliers(this.meta?.quantumCores || 0);
+
     for (let i = 0; i < salvoCount; i++) {
       const target = ranked[i % ranked.length];
       const side = i % 2 === 0 ? -1 : 1;
       const launchAngle = this.turretAngle + side * (0.65 + i * 0.18);
       const speed = 180;
       const missileDamage = Math.round(
-        55 + lvl * 28 + this.upgrades.damage * 8
+        (55 + lvl * 26 + this.upgrades.damage * 7) * damageMult
       );
 
       this.missiles.push({
@@ -426,6 +528,7 @@ export class SectorSimulation {
     if (!candidates.length) return;
 
     const maxTargets = Math.min(lvl, candidates.length);
+    const { damageMult } = getPrestigeMultipliers(this.meta?.quantumCores || 0);
     let prevX = cx;
     let prevY = cy;
 
@@ -433,7 +536,7 @@ export class SectorSimulation {
       const target = candidates[i].ent;
       if (target.dead) continue;
 
-      const arcDmg = Math.round(28 + lvl * 18);
+      const arcDmg = Math.round((28 + lvl * 18) * damageMult);
       target.hp -= arcDmg;
       target.flash = 1;
       target.vx *= 0.82;
@@ -479,7 +582,7 @@ export class SectorSimulation {
       const dy = ent.y - cy;
       const dist = Math.hypot(dx, dy);
       if (dist <= blastRadius) {
-        if (ent.kind === "ASTEROID") {
+        if (ent.kind === "ASTEROID" || ent.kind === "DART") {
           this._killEntity(ent, false);
         } else {
           const push = (1 - dist / blastRadius) * 190 + 60;
@@ -497,6 +600,7 @@ export class SectorSimulation {
     const clampedDt = Math.min(dt, 0.05);
     const cx = this.width / 2;
     const cy = this.height / 2;
+    const diff = this.getDifficulty();
 
     if (this.fireCooldown > 0) this.fireCooldown -= clampedDt;
     if (this.empCooldown > 0) this.empCooldown -= clampedDt;
@@ -512,16 +616,12 @@ export class SectorSimulation {
 
     this._updateEffects(clampedDt);
 
-    if (this.gameOver) {
-      this.destroyTimer += clampedDt;
+    if (this.gameOver || this.roundComplete) {
+      if (this.gameOver) this.destroyTimer += clampedDt;
       return;
     }
 
-    if (this.roundComplete) {
-      return;
-    }
-
-    // Autonomous Heat-Seeking Missile Pod Timer (viewport-gated)
+    // Autonomous Heat-Seeking Missile Pod Timer
     if (this.upgrades.missiles > 0) {
       this.missileCooldown -= clampedDt;
       const hasVisibleTargets = this.entities.some(
@@ -550,16 +650,37 @@ export class SectorSimulation {
       }
     }
 
-    // Continuous Round Spawning until roundKillTarget is reached
+    // Boss Dreadnought Warp-In on every 5th round
+    if (
+      this.isBossRound &&
+      !this.bossSpawned &&
+      this.roundKills >= this.roundKillTarget - 1
+    ) {
+      this._spawnBossDreadnought();
+    }
+
+    // Continuous Round Spawning scaled by Difficulty
     this.spawnTimer -= clampedDt;
     if (this.spawnTimer <= 0) {
-      const clusterSize =
-        this.round >= 3 && Math.random() < 0.38 ? 3 : this.round >= 2 ? 2 : 1;
+      const baseCluster = this.bossSpawned
+        ? 1
+        : this.round >= 3 && Math.random() < 0.38
+        ? 3
+        : this.round >= 2
+        ? 2
+        : 1;
+      const clusterSize = Math.max(
+        1,
+        baseCluster + (this.bossSpawned ? 0 : diff.clusterBonus)
+      );
       const baseAngle = Math.random() * Math.PI * 2;
       for (let i = 0; i < clusterSize; i++) {
         this._spawnEntity(baseAngle + (i - (clusterSize - 1) / 2) * 0.28);
       }
-      this.spawnTimer = Math.max(0.45, 1.42 - this.round * 0.085);
+      const baseInterval = Math.max(0.45, 1.42 - this.round * 0.085);
+      this.spawnTimer =
+        (this.bossSpawned ? baseInterval * 1.9 : baseInterval) *
+        diff.spawnIntervalMult;
     }
 
     // Move player projectiles
@@ -610,12 +731,14 @@ export class SectorSimulation {
         const aimY = target.y + target.vy * leadTime;
         const desiredAngle = Math.atan2(aimY - m.y, aimX - m.x);
 
-        let diff = desiredAngle - currentAngle;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
+        let angleDiff = desiredAngle - currentAngle;
+        while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+        while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
         const maxTurn = m.turnRate * clampedDt;
         currentAngle +=
-          Math.abs(diff) <= maxTurn ? diff : Math.sign(diff) * maxTurn;
+          Math.abs(angleDiff) <= maxTurn
+            ? angleDiff
+            : Math.sign(angleDiff) * maxTurn;
       }
 
       const currentSpeed = Math.min(
@@ -655,9 +778,78 @@ export class SectorSimulation {
     // Move entities & AI behaviors
     for (const ent of this.entities) {
       if (ent.dead) continue;
+      if (ent.spawnGrace > 0) {
+        ent.spawnGrace = Math.max(0, ent.spawnGrace - clampedDt);
+      }
       ent.rot += ent.rotSpeed * clampedDt;
 
-      if (ent.kind === "PIRATE") {
+      if (ent.kind === "DART") {
+        if (ent.age > 0.22) {
+          const toCenter = Math.atan2(cy - ent.y, cx - ent.x);
+          ent.vx +=
+            (Math.cos(toCenter) * ent.maxSpeed - ent.vx) *
+            Math.min(1, clampedDt * 6.5);
+          ent.vy +=
+            (Math.sin(toCenter) * ent.maxSpeed - ent.vy) *
+            Math.min(1, clampedDt * 6.5);
+        }
+        ent.rot = Math.atan2(ent.vy, ent.vx);
+      } else if (ent.kind === "DREADNOUGHT") {
+        const dx = cx - ent.x;
+        const dy = cy - ent.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const desiredOrbit = Math.min(this.width, this.height) * 0.35;
+        const radialPull = dist > desiredOrbit ? 0.65 : -0.25;
+        const tangentX = -dy / dist;
+        const tangentY = dx / dist;
+
+        ent.jankTimer = (ent.jankTimer || 0.8) - clampedDt;
+        if (ent.jankTimer <= 0) {
+          ent.jankTimer =
+            (0.75 + Math.random() * 0.85) * diff.enemyFireCooldownMult;
+          ent.strafeDir = Math.random() < 0.5 ? -1 : 1;
+          ent.x += tangentX * ent.strafeDir * 16;
+          ent.y += tangentY * ent.strafeDir * 16;
+          this._spawnParticles(ent.x, ent.y, "#fb923c", 6);
+        }
+
+        const wiggle = Math.sin(ent.age * 13) * 95;
+        const targetVx =
+          ((dx / dist) * radialPull + tangentX * ent.strafeDir * 1.15) *
+            ent.maxSpeed +
+          tangentX * wiggle;
+        const targetVy =
+          ((dy / dist) * radialPull + tangentY * ent.strafeDir * 1.15) *
+            ent.maxSpeed +
+          tangentY * wiggle;
+
+        ent.vx += (targetVx - ent.vx) * Math.min(1, clampedDt * 5.5);
+        ent.vy += (targetVy - ent.vy) * Math.min(1, clampedDt * 5.5);
+        ent.rot = Math.atan2(dy, dx);
+
+        ent.fireTimer -= clampedDt;
+        if (ent.fireTimer <= 0) {
+          ent.fireTimer =
+            Math.max(0.75, 1.5 - this.round * 0.04) *
+            diff.enemyFireCooldownMult;
+          const aim = Math.atan2(dy, dx);
+          const spreads = diff.level >= 14 ? [-0.2, 0, 0.2] : [-0.14, 0.14];
+          for (const spread of spreads) {
+            const boltSpeed = (205 + this.round * 5) * diff.boltSpeedMult;
+            this.enemyBolts.push({
+              id: this.nextId++,
+              x: ent.x + Math.cos(aim + spread) * 24,
+              y: ent.y + Math.sin(aim + spread) * 24,
+              vx: Math.cos(aim + spread) * boltSpeed,
+              vy: Math.sin(aim + spread) * boltSpeed,
+              damage: Math.round(
+                (16 + this.round * 1.4) * diff.damageTakenMult
+              ),
+              dead: false,
+            });
+          }
+        }
+      } else if (ent.kind === "PIRATE") {
         const dx = cx - ent.x;
         const dy = cy - ent.y;
         const dist = Math.hypot(dx, dy) || 1;
@@ -674,20 +866,20 @@ export class SectorSimulation {
         ent.vx += (targetVx - ent.vx) * Math.min(1, clampedDt * 2.5);
         ent.vy += (targetVy - ent.vy) * Math.min(1, clampedDt * 2.5);
 
+        const maxEngageRange =
+          Math.min(this.width, this.height) * (diff.level >= 14 ? 0.56 : 0.46);
         ent.fireTimer -= clampedDt;
-        if (
-          ent.fireTimer <= 0 &&
-          dist < Math.min(this.width, this.height) * 0.46
-        ) {
-          ent.fireTimer = Math.max(1.3, 2.7 - this.round * 0.1);
-          const boltSpeed = 165 + this.round * 6;
+        if (ent.fireTimer <= 0 && dist < maxEngageRange) {
+          ent.fireTimer =
+            Math.max(1.1, 2.7 - this.round * 0.1) * diff.enemyFireCooldownMult;
+          const boltSpeed = (165 + this.round * 6) * diff.boltSpeedMult;
           this.enemyBolts.push({
             id: this.nextId++,
             x: ent.x,
             y: ent.y,
             vx: (dx / dist) * boltSpeed,
             vy: (dy / dist) * boltSpeed,
-            damage: Math.round(12 + this.round * 1.5),
+            damage: Math.round((12 + this.round * 1.5) * diff.damageTakenMult),
             dead: false,
           });
         }
@@ -716,7 +908,8 @@ export class SectorSimulation {
       if (distToCenter < ent.radius + 20) {
         ent.dead = true;
         if (ent.kind !== "SALVAGE") {
-          const roundDmgScale = 1 + (this.round - 1) * 0.1;
+          const roundDmgScale =
+            (1 + (this.round - 1) * 0.1) * diff.damageTakenMult;
           this._damageShip(
             Math.round(ent.damage * roundDmgScale),
             Math.atan2(ent.y - cy, ent.x - cx)
@@ -730,7 +923,7 @@ export class SectorSimulation {
     for (const b of this.projectiles) {
       if (b.dead) continue;
       for (const ent of this.entities) {
-        if (ent.dead) continue;
+        if (ent.dead || ent.spawnGrace > 0) continue;
         const dx = b.x - ent.x;
         const dy = b.y - ent.y;
         const hitDist = ent.radius + 5;
@@ -753,7 +946,7 @@ export class SectorSimulation {
     for (const m of this.missiles) {
       if (m.dead) continue;
       for (const ent of this.entities) {
-        if (ent.dead) continue;
+        if (ent.dead || ent.spawnGrace > 0) continue;
         const dx = m.x - ent.x;
         const dy = m.y - ent.y;
         const hitDist = ent.radius + 7;
@@ -770,7 +963,7 @@ export class SectorSimulation {
           this._spawnParticles(m.x, m.y, "#f59e0b", 12);
 
           for (const other of this.entities) {
-            if (other.dead) continue;
+            if (other.dead || other.spawnGrace > 0) continue;
             const splashDist = Math.hypot(other.x - m.x, other.y - m.y);
             if (splashDist <= m.splashRadius) {
               const falloff = other.id === ent.id ? 1.0 : 0.65;
@@ -797,13 +990,31 @@ export class SectorSimulation {
     if (ent.dead) return;
     ent.dead = true;
 
+    this._splitAsteroid(ent);
+    this._splitMirvCarrier(ent);
+
+    if (ent.kind === "DREADNOUGHT") {
+      this.bossDefeated = true;
+      this.screenShake = 18;
+      this.shockwaves.push({
+        x: ent.x,
+        y: ent.y,
+        radius: 14,
+        maxRadius: 190,
+        alpha: 1,
+        color: "#fb923c",
+      });
+    }
+
     this._spawnParticles(
       ent.x,
       ent.y,
       ent.color,
-      ent.kind === "ASTEROID" ? 10 : 18
+      ent.kind === "DREADNOUGHT" ? 45 : ent.kind === "ASTEROID" ? 10 : 18
     );
-    this.audio?.playExplosion(ent.kind === "MINE" || ent.kind === "PIRATE");
+    this.audio?.playExplosion(
+      ent.kind === "MINE" || ent.kind === "PIRATE" || ent.kind === "DREADNOUGHT"
+    );
 
     if (ent.kind === "MINE") {
       const chainRadius = 115;
@@ -829,7 +1040,14 @@ export class SectorSimulation {
 
     if (awardPoints) {
       this.stats.kills += 1;
-      this.roundKills += 1;
+      if (this.stats.killsByKind && ent.kind in this.stats.killsByKind) {
+        this.stats.killsByKind[ent.kind] += 1;
+      }
+      if (this.lifetimeKillsByKind && ent.kind in this.lifetimeKillsByKind) {
+        this.lifetimeKillsByKind[ent.kind] += 1;
+      }
+
+      this.roundKills += ent.isFragment ? 0.5 : 1;
 
       if (ent.points >= 50) {
         this.stats.highValueKills += 1;
@@ -839,10 +1057,16 @@ export class SectorSimulation {
         this.comboTimer = Math.max(this.comboTimer, 2.2);
       }
 
+      const { creditMult } = getPrestigeMultipliers(
+        this.meta?.quantumCores || 0
+      );
       const pts = Math.round(ent.points * this.combo);
-      const cr = Math.round(ent.credits * (1 + (this.round - 1) * 0.08));
+      const cr = Math.round(
+        ent.credits * (1 + (this.round - 1) * 0.08) * creditMult
+      );
       this.score += pts;
       this.credits += cr;
+      this.runCreditsEarned += cr;
       this.stats.creditsEarned += cr;
 
       if (ent.kind === "SALVAGE") {
@@ -858,19 +1082,23 @@ export class SectorSimulation {
         this._spawnFloatingText(ent.x, ent.y, `+${pts} (+${cr}CR)`, ent.color);
       }
 
+      const bossClearedOk = !this.isBossRound || this.bossDefeated;
       if (
         this.roundKills >= this.roundKillTarget &&
+        bossClearedOk &&
         !this.roundComplete &&
         !this.gameOver
       ) {
         this.roundComplete = true;
         this.audio?.playLevelUp();
 
+        const diff = this.getDifficulty();
         const baseGems = 6 + this.round * 4;
         const triageBonus = Math.round(
           (this.stats.highValueKills / Math.max(1, this.stats.kills)) * 6
         );
-        const unspentCrBonus = Math.floor(this.credits / 150);
+        const unspentCrBonus = Math.floor(this.credits / 180);
+        const bossMult = this.isBossRound ? 2.0 : 1.0;
         const mutatorMult = this.mutator?.id === "PIRATE_SURGE" ? 1.25 : 1.0;
         const gemMagnetMult =
           1 + (this.meta?.permanentUpgrades?.gemMagnet || 0) * 0.1;
@@ -879,23 +1107,195 @@ export class SectorSimulation {
           5,
           Math.round(
             (baseGems + triageBonus + unspentCrBonus) *
+              bossMult *
               mutatorMult *
-              gemMagnetMult
+              gemMagnetMult *
+              diff.gemBonusMult
           )
         );
 
         if (this.onRoundComplete) {
           this.onRoundComplete({
             round: this.round,
-            kills: this.roundKills,
+            kills: Math.floor(this.roundKills),
             target: this.roundKillTarget,
             score: this.score,
             gemsEarned,
-            breakdown: { baseGems, triageBonus, unspentCrBonus },
+            pendingCores: this.getPendingQuantumCores(),
           });
         }
       }
     }
+  }
+
+  _splitAsteroid(parent) {
+    if (parent.kind !== "ASTEROID" || (parent.splitTier || 0) <= 0) return;
+
+    const childTier = parent.splitTier - 1;
+    const childRadius =
+      childTier === 1 ? 16 + Math.random() * 3.5 : 10 + Math.random() * 3;
+    const childHp = Math.max(18, Math.round(parent.maxHp * 0.55));
+    const baseAngle = Math.atan2(parent.vy, parent.vx);
+    const parentSpeed = Math.hypot(parent.vx, parent.vy) || 55;
+
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      const spreadAngle = baseAngle + side * (0.52 + Math.random() * 0.32);
+      const childSpeed = parentSpeed * (1.16 + Math.random() * 0.14);
+
+      const perpAngle = baseAngle + (side * Math.PI) / 2;
+      const offsetDist = childRadius * 0.65;
+
+      this.entities.push({
+        id: this.nextId++,
+        kind: "ASTEROID",
+        label: childTier === 1 ? "Chunk" : "Shard",
+        points: Math.max(6, Math.round(parent.points * 0.65)),
+        credits: Math.max(4, Math.round(parent.credits * 0.65)),
+        hp: childHp,
+        maxHp: childHp,
+        radius: childRadius,
+        damage: Math.max(6, Math.round(parent.damage * 0.65)),
+        color: parent.color,
+        x: parent.x + Math.cos(perpAngle) * offsetDist,
+        y: parent.y + Math.sin(perpAngle) * offsetDist,
+        vx: Math.cos(spreadAngle) * childSpeed,
+        vy: Math.sin(spreadAngle) * childSpeed,
+        maxSpeed: childSpeed,
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 3.8,
+        strafeDir: side,
+        fireTimer: 99,
+        age: 0,
+        flash: 0,
+        splitTier: childTier,
+        isFragment: true,
+        spawnGrace: 0.12,
+        shapeOffsets: this._generateAsteroidShape(childTier === 1 ? 7 : 6),
+        dead: false,
+      });
+    }
+  }
+
+  _splitMirvCarrier(parent) {
+    if (parent.kind !== "MIRV_CARRIER") return;
+
+    const diff = this.getDifficulty();
+    const count = this.round >= 6 || diff.level >= 15 ? 3 : 2;
+    const baseAngle = Math.atan2(parent.vy, parent.vx);
+
+    this.shockwaves.push({
+      x: parent.x,
+      y: parent.y,
+      radius: 8,
+      maxRadius: 55,
+      alpha: 0.9,
+      color: "#fde047",
+    });
+
+    for (let i = 0; i < count; i++) {
+      const spread = (i - (count - 1) / 2) * 0.75;
+      const ejectAngle = baseAngle + spread;
+      const dartSpeed =
+        ENTITY_TYPES.DART.speed *
+        (1 + (this.round - 1) * 0.04) *
+        diff.speedMult;
+
+      this.entities.push({
+        id: this.nextId++,
+        kind: "DART",
+        label: "Micro-Dart",
+        points: ENTITY_TYPES.DART.points,
+        credits: ENTITY_TYPES.DART.credits,
+        hp: Math.max(
+          8,
+          Math.round(
+            ENTITY_TYPES.DART.baseHp *
+              (1 + (this.round - 1) * 0.1) *
+              diff.hpMult
+          )
+        ),
+        maxHp: Math.max(
+          8,
+          Math.round(
+            ENTITY_TYPES.DART.baseHp *
+              (1 + (this.round - 1) * 0.1) *
+              diff.hpMult
+          )
+        ),
+        radius: ENTITY_TYPES.DART.radius,
+        damage: ENTITY_TYPES.DART.damage,
+        color: ENTITY_TYPES.DART.color,
+        x: parent.x + Math.cos(ejectAngle) * 14,
+        y: parent.y + Math.sin(ejectAngle) * 14,
+        vx: Math.cos(ejectAngle) * (dartSpeed * 0.7),
+        vy: Math.sin(ejectAngle) * (dartSpeed * 0.7),
+        maxSpeed: dartSpeed,
+        rot: ejectAngle,
+        rotSpeed: 0,
+        strafeDir: i % 2 === 0 ? 1 : -1,
+        fireTimer: 99,
+        age: 0,
+        flash: 0,
+        splitTier: 0,
+        isFragment: true,
+        spawnGrace: 0.14,
+        dead: false,
+      });
+    }
+  }
+
+  _spawnBossDreadnought() {
+    this.bossSpawned = true;
+    const diff = this.getDifficulty();
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+    const spawnAngle = -Math.PI / 2 + (Math.random() - 0.5) * 1.2;
+    const spawnDist = Math.hypot(cx, cy) + 42;
+    const sx = cx + Math.cos(spawnAngle) * spawnDist;
+    const sy = cy + Math.sin(spawnAngle) * spawnDist;
+
+    const bossTier = Math.max(1, Math.floor(this.round / 5));
+    const maxHp = Math.round(
+      ENTITY_TYPES.DREADNOUGHT.baseHp *
+        (1 + (bossTier - 1) * 0.75) *
+        diff.hpMult
+    );
+    const speed =
+      (ENTITY_TYPES.DREADNOUGHT.speed + bossTier * 8) * diff.speedMult;
+    const aimCenter = Math.atan2(cy - sy, cx - sx);
+
+    this.screenShake = 14;
+    this._spawnFloatingText(cx, cy - 65, "WARNING: DREADNOUGHT", "#fb923c");
+
+    this.entities.push({
+      id: this.nextId++,
+      kind: "DREADNOUGHT",
+      label: "DREADNOUGHT",
+      points: ENTITY_TYPES.DREADNOUGHT.points * bossTier,
+      credits: ENTITY_TYPES.DREADNOUGHT.credits * bossTier,
+      hp: maxHp,
+      maxHp,
+      radius: ENTITY_TYPES.DREADNOUGHT.radius,
+      damage: ENTITY_TYPES.DREADNOUGHT.damage,
+      color: ENTITY_TYPES.DREADNOUGHT.color,
+      x: sx,
+      y: sy,
+      vx: Math.cos(aimCenter) * speed,
+      vy: Math.sin(aimCenter) * speed,
+      maxSpeed: speed,
+      rot: aimCenter,
+      rotSpeed: 0,
+      strafeDir: Math.random() < 0.5 ? 1 : -1,
+      jankTimer: 0.9,
+      fireTimer: 1.2,
+      age: 0,
+      flash: 0,
+      splitTier: 0,
+      isFragment: false,
+      spawnGrace: 0,
+      dead: false,
+    });
   }
 
   _damageShip(amount, angle) {
@@ -927,7 +1327,16 @@ export class SectorSimulation {
     }
   }
 
+  _generateAsteroidShape(vertexCount = 8) {
+    const offsets = [];
+    for (let i = 0; i < vertexCount; i++) {
+      offsets.push(0.72 + Math.random() * 0.42);
+    }
+    return offsets;
+  }
+
   _spawnEntity(spawnAngle) {
+    const diff = this.getDifficulty();
     const cx = this.width / 2;
     const cy = this.height / 2;
     const spawnDist = Math.hypot(cx, cy) + 34;
@@ -935,10 +1344,46 @@ export class SectorSimulation {
     const sy = cy + Math.sin(spawnAngle) * spawnDist;
 
     const template = this._pickTemplateForRound();
-    const speedMult = this.mutator?.id === "METEOR_STORM" ? 1.18 : 1.0;
-    const speedScale = (1 + (this.round - 1) * 0.085) * speedMult;
-    const hpScale = 1 + (this.round - 1) * 0.14;
-    const maxSpeed = template.speed * speedScale;
+    const mutSpeedMult = this.mutator?.id === "METEOR_STORM" ? 1.18 : 1.0;
+    const speedCap = diff.level > 12 ? 3.2 : 2.1;
+    const speedScale = Math.min(
+      speedCap,
+      (1 + (this.round - 1) * 0.065) * mutSpeedMult * diff.speedMult
+    );
+    const hpScale =
+      (1 + (this.round - 1) * 0.18 + Math.pow(this.round - 1, 1.3) * 0.05) *
+      diff.hpMult;
+
+    let splitTier = 0;
+    let radius = template.radius;
+    let hpMult = 1.0;
+    let speedTierMult = 1.0;
+    let rewardMult = 1.0;
+
+    if (template.kind === "ASTEROID") {
+      const roll = Math.random();
+      if (roll < 0.34) {
+        splitTier = 2;
+        radius = 26 + Math.random() * 6;
+        hpMult = 2.1;
+        speedTierMult = 0.78;
+        rewardMult = 1.6;
+      } else if (roll < 0.72) {
+        splitTier = 1;
+        radius = 17 + Math.random() * 4;
+        hpMult = 1.25;
+        speedTierMult = 0.98;
+        rewardMult = 1.15;
+      } else {
+        splitTier = 0;
+        radius = 10 + Math.random() * 3.5;
+        hpMult = 0.75;
+        speedTierMult = 1.22;
+        rewardMult = 0.85;
+      }
+    }
+
+    const maxSpeed = template.speed * speedScale * speedTierMult;
 
     let vx;
     let vy;
@@ -954,16 +1399,24 @@ export class SectorSimulation {
       vy = Math.sin(aimCenter) * maxSpeed;
     }
 
+    const scaledHp = Math.max(
+      8,
+      Math.round(template.baseHp * hpScale * hpMult)
+    );
+
     this.entities.push({
       id: this.nextId++,
       kind: template.kind,
       label: template.label,
-      points: template.points,
-      credits: template.credits,
-      hp: Math.round(template.baseHp * hpScale),
-      maxHp: Math.round(template.baseHp * hpScale),
-      radius: template.radius,
-      damage: template.damage,
+      points: Math.round(template.points * rewardMult),
+      credits: Math.round(template.credits * rewardMult),
+      hp: scaledHp,
+      maxHp: scaledHp,
+      radius,
+      damage:
+        template.kind === "ASTEROID"
+          ? Math.round(template.damage * (0.75 + splitTier * 0.3))
+          : template.damage,
       color: template.color,
       x: sx,
       y: sy,
@@ -973,9 +1426,14 @@ export class SectorSimulation {
       rot: Math.random() * Math.PI * 2,
       rotSpeed: (Math.random() - 0.5) * 2.4,
       strafeDir: Math.random() < 0.5 ? 1 : -1,
-      fireTimer: 1.5 + Math.random() * 1.4,
+      fireTimer: (1.5 + Math.random() * 1.4) * diff.enemyFireCooldownMult,
       age: 0,
       flash: 0,
+      splitTier,
+      isFragment: false,
+      spawnGrace: 0,
+      shapeOffsets:
+        template.kind === "ASTEROID" ? this._generateAsteroidShape(8) : null,
       dead: false,
     });
   }
@@ -984,14 +1442,16 @@ export class SectorSimulation {
     const r = Math.random();
     const mut = this.mutator?.id;
 
-    if (mut === "SALVAGE_RUSH" && r < 0.24) return ENTITY_TYPES.SALVAGE;
-    if (r < 0.09) return ENTITY_TYPES.SALVAGE;
+    if (this.round >= 3 && r < 0.065) return ENTITY_TYPES.MIRV_CARRIER;
 
-    if (mut === "MINEFIELD" && r < 0.36) return ENTITY_TYPES.MINE;
-    if (this.round >= 2 && r < 0.24) return ENTITY_TYPES.MINE;
+    if (mut === "SALVAGE_RUSH" && r < 0.26) return ENTITY_TYPES.SALVAGE;
+    if (r < 0.12) return ENTITY_TYPES.SALVAGE;
 
-    if (mut === "PIRATE_SURGE" && r < 0.48) return ENTITY_TYPES.PIRATE;
-    if (this.round >= 2 && r < 0.39) return ENTITY_TYPES.PIRATE;
+    if (mut === "MINEFIELD" && r < 0.38) return ENTITY_TYPES.MINE;
+    if (this.round >= 2 && r < 0.25) return ENTITY_TYPES.MINE;
+
+    if (mut === "PIRATE_SURGE" && r < 0.5) return ENTITY_TYPES.PIRATE;
+    if (this.round >= 2 && r < 0.4) return ENTITY_TYPES.PIRATE;
 
     if (mut === "METEOR_STORM" && r < 0.78) return ENTITY_TYPES.COMET;
     if (r < 0.64) return ENTITY_TYPES.COMET;
@@ -1126,10 +1586,12 @@ export class SectorSimulation {
       shield: Math.round(this.shield),
       maxShield: this.getMaxShield(),
       round: this.round,
-      roundKills: this.roundKills,
+      roundKills: Math.floor(this.roundKills),
       roundKillTarget: this.roundKillTarget,
       roundPct,
       mutator: this.mutator,
+      pendingCores: this.getPendingQuantumCores(),
+      killsByKind: { ...this.lifetimeKillsByKind },
       empReady: this.empCooldown <= 0,
       empCooldown: Math.max(0, +this.empCooldown.toFixed(1)),
       gameOver: this.gameOver,
@@ -1137,36 +1599,42 @@ export class SectorSimulation {
       upgrades: {
         fireRate: {
           level: this.upgrades.fireRate,
+          maxLevel: this.getMaxLevel("fireRate"),
           maxed: this.isMaxed("fireRate"),
           cost: this.getUpgradeCost("fireRate"),
           stat: `${this.getFireRate().toFixed(1)}/s`,
         },
         damage: {
           level: this.upgrades.damage,
+          maxLevel: this.getMaxLevel("damage"),
           maxed: this.isMaxed("damage"),
           cost: this.getUpgradeCost("damage"),
           stat: `${this.getDamage()} DMG`,
         },
         turnSpeed: {
           level: this.upgrades.turnSpeed,
+          maxLevel: this.getMaxLevel("turnSpeed"),
           maxed: this.isMaxed("turnSpeed"),
           cost: this.getUpgradeCost("turnSpeed"),
           stat: `${this.getTurnSpeed().toFixed(1)} r/s`,
         },
         shield: {
           level: this.upgrades.shield,
+          maxLevel: this.getMaxLevel("shield"),
           maxed: this.isMaxed("shield"),
           cost: this.getUpgradeCost("shield"),
           stat: `${this.getMaxShield()} MAX`,
         },
         multiGun: {
           level: this.upgrades.multiGun,
+          maxLevel: this.getMaxLevel("multiGun"),
           maxed: this.isMaxed("multiGun"),
           cost: this.getUpgradeCost("multiGun"),
           stat: gunLabels[this.upgrades.multiGun],
         },
         missiles: {
           level: this.upgrades.missiles,
+          maxLevel: this.getMaxLevel("missiles"),
           maxed: this.isMaxed("missiles"),
           cost: this.getUpgradeCost("missiles"),
           stat:
@@ -1176,6 +1644,7 @@ export class SectorSimulation {
         },
         tesla: {
           level: this.upgrades.tesla,
+          maxLevel: this.getMaxLevel("tesla"),
           maxed: this.isMaxed("tesla"),
           cost: this.getUpgradeCost("tesla"),
           stat:
@@ -1204,6 +1673,7 @@ export class SectorSimulation {
       triageRatio,
       accuracy,
       creditsEarned: this.stats.creditsEarned,
+      pendingCores: this.getPendingQuantumCores(),
     };
   }
 }
