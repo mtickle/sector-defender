@@ -1,3 +1,25 @@
+function formatCompact(value) {
+  const num = Number(value) || 0;
+  const abs = Math.abs(num);
+  if (abs < 10_000) return Math.round(num).toLocaleString();
+
+  const units = [
+    { threshold: 1e12, suffix: "T" },
+    { threshold: 1e9, suffix: "B" },
+    { threshold: 1e6, suffix: "M" },
+    { threshold: 1e3, suffix: "K" },
+  ];
+
+  for (const { threshold, suffix } of units) {
+    if (abs >= threshold) {
+      const scaled = num / threshold;
+      const decimals = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+      return `${Number(scaled.toFixed(decimals))}${suffix}`;
+    }
+  }
+  return Math.round(num).toLocaleString();
+}
+
 export function GameOverModal({ postMortem, meta, onRetry, onPrestige }) {
   const pendingCores = postMortem?.pendingCores || 0;
   const canPrestige = pendingCores >= 5;
@@ -16,7 +38,7 @@ export function GameOverModal({ postMortem, meta, onRetry, onPrestige }) {
         </div>
 
         {/* Post-Mortem Telemetry Grid */}
-        <div className="mt-4 grid grid-cols-2 gap-y-3 gap-x-4 rounded-xl border border-slate-800 bg-slate-950/85 p-3.5 font-mono tabular-nums">
+        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-slate-800 bg-slate-950/85 p-3.5 font-mono tabular-nums">
           <div>
             <div className="text-[9px] tracking-wider text-slate-400">
               ROUND REACHED
@@ -28,10 +50,19 @@ export function GameOverModal({ postMortem, meta, onRetry, onPrestige }) {
 
           <div>
             <div className="text-[9px] tracking-wider text-slate-400">
+              PRESTIGE LEVEL
+            </div>
+            <div className="mt-0.5 text-xs font-bold text-purple-300">
+              PRESTIGE {meta?.prestigeCount || 0}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[9px] tracking-wider text-slate-400">
               GEM BANK
             </div>
             <div className="mt-0.5 text-xs font-bold text-fuchsia-400">
-              {(meta?.gems || 0).toLocaleString()} GEMS
+              {formatCompact(meta?.gems || 0)} GEMS
             </div>
           </div>
 
@@ -40,7 +71,7 @@ export function GameOverModal({ postMortem, meta, onRetry, onPrestige }) {
               ROUND SCORE
             </div>
             <div className="mt-0.5 text-xs font-bold text-cyan-300">
-              {postMortem.score.toLocaleString()}
+              {formatCompact(postMortem.score)}
             </div>
           </div>
 
@@ -55,19 +86,12 @@ export function GameOverModal({ postMortem, meta, onRetry, onPrestige }) {
 
           <div>
             <div className="text-[9px] tracking-wider text-slate-400">
-              TRIAGE EFFICIENCY
+              TRIAGE / ACCURACY
             </div>
             <div className="mt-0.5 text-xs font-bold text-amber-300">
-              {postMortem.triageRatio}%
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
-              ACCURACY
-            </div>
-            <div className="mt-0.5 text-xs font-bold text-sky-300">
-              {postMortem.accuracy}%
+              {postMortem.triageRatio}%{" "}
+              <span className="text-slate-500">•</span>{" "}
+              <span className="text-sky-300">{postMortem.accuracy}%</span>
             </div>
           </div>
         </div>
@@ -91,7 +115,7 @@ export function GameOverModal({ postMortem, meta, onRetry, onPrestige }) {
             }`}
           >
             {canPrestige
-              ? `PRESTIGE TO ROUND 1 (+${pendingCores.toLocaleString()} CORES)`
+              ? `PRESTIGE TO ROUND 1 (+${formatCompact(pendingCores)} CORES)`
               : `PRESTIGE LOCKED (NEED 5 CORES • ${pendingCores}/5)`}
           </button>
         </div>

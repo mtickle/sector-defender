@@ -1,14 +1,15 @@
 const ARSENAL_UPGRADES = [
-  { key: "multiGun", hotkey: "5", title: "MULTI-GUN" },
-  { key: "missiles", hotkey: "6", title: "SEEKERS" },
-  { key: "tesla", hotkey: "7", title: "TESLA ARC" },
+  { key: "multiGun", title: "MULTI-GUN" },
+  { key: "missiles", title: "SEEKERS" },
+  { key: "tesla", title: "TESLA ARC" },
+  { key: "patriot", title: "PATRIOT" },
 ];
 
 const CORE_UPGRADES = [
-  { key: "fireRate", hotkey: "1", title: "FIRE RATE" },
-  { key: "damage", hotkey: "2", title: "DAMAGE" },
-  { key: "turnSpeed", hotkey: "3", title: "TURN SPD" },
-  { key: "shield", hotkey: "4", title: "SHIELD CAP" },
+  { key: "fireRate", title: "FIRE RATE" },
+  { key: "damage", title: "DAMAGE" },
+  { key: "turnSpeed", title: "TURN SPD" },
+  { key: "shield", title: "SHIELD CAP" },
 ];
 
 function formatCompact(value) {
@@ -44,12 +45,11 @@ export function UpgradeDock({ hud, onBuyUpgrade }) {
   const isLocked = hud.gameOver || hud.roundComplete;
 
   return (
-    <footer className="relative z-10 mx-auto w-full max-w-2xl space-y-1.5 px-3 pb-2.5">
-      <div className="grid grid-cols-3 gap-1.5">
-        {ARSENAL_UPGRADES.map(({ key, hotkey, title }) => (
+    <footer className="relative z-10 mx-auto w-full max-w-2xl space-y-1.5 px-2.5 pb-2.5">
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        {ARSENAL_UPGRADES.map(({ key, title }) => (
           <UpgradeCard
             key={key}
-            hotkey={hotkey}
             title={title}
             upgrade={hud.upgrades[key]}
             credits={hud.credits}
@@ -61,10 +61,9 @@ export function UpgradeDock({ hud, onBuyUpgrade }) {
       </div>
 
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-        {CORE_UPGRADES.map(({ key, hotkey, title }) => (
+        {CORE_UPGRADES.map(({ key, title }) => (
           <UpgradeCard
             key={key}
-            hotkey={hotkey}
             title={title}
             upgrade={hud.upgrades[key]}
             credits={hud.credits}
@@ -78,15 +77,8 @@ export function UpgradeDock({ hud, onBuyUpgrade }) {
   );
 }
 
-function UpgradeCard({
-  hotkey,
-  title,
-  upgrade,
-  credits,
-  disabled,
-  accent,
-  onBuy,
-}) {
+function UpgradeCard({ title, upgrade, credits, disabled, accent, onBuy }) {
+  if (!upgrade) return null;
   const canAfford = !upgrade.maxed && credits >= upgrade.cost && !disabled;
 
   const activeStyles =
@@ -111,9 +103,7 @@ function UpgradeCard({
       }`}
     >
       <div className="flex items-center justify-between gap-1 text-[10px] whitespace-nowrap">
-        <span className={`truncate font-bold ${titleColor}`}>
-          [{hotkey}] {title}
-        </span>
+        <span className={`font-bold ${titleColor}`}>{title}</span>
         <span
           className={`shrink-0 rounded bg-slate-800 px-1 py-0.5 text-[9px] ${badgeColor}`}
         >

@@ -105,7 +105,30 @@ const BASE_MAX_LEVELS = {
   multiGun: 3, // Fixed visual hardpoints (ALT-1 -> PENTA-5)
   missiles: 5, // Fixed pod count
   tesla: 4, // Fixed chain targets
+  patriot: 5, // Patriot anti-ballistic battery tier
 };
+
+function formatCompact(value) {
+  const num = Number(value) || 0;
+  const abs = Math.abs(num);
+  if (abs < 10_000) return Math.round(num).toLocaleString();
+
+  const units = [
+    { threshold: 1e12, suffix: "T" },
+    { threshold: 1e9, suffix: "B" },
+    { threshold: 1e6, suffix: "M" },
+    { threshold: 1e3, suffix: "K" },
+  ];
+
+  for (const { threshold, suffix } of units) {
+    if (abs >= threshold) {
+      const scaled = num / threshold;
+      const decimals = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
+      return `${Number(scaled.toFixed(decimals))}${suffix}`;
+    }
+  }
+  return Math.round(num).toLocaleString();
+}
 
 export class SectorSimulation {
   constructor(audio, meta = loadMeta()) {
@@ -188,9 +211,13 @@ export class SectorSimulation {
         multiGun: hull.bonuses.multiGun,
         missiles: hull.bonuses.missiles,
         tesla: hull.bonuses.tesla,
+        patriot: hull.bonuses.patriot || 0,
       };
       this.shield = this.getMaxShield();
     } else {
+      if (typeof this.upgrades.patriot !== "number") {
+        this.upgrades.patriot = hull.bonuses.patriot || 0;
+      }
       const repair = this.gameOver
         ? this.getMaxShield()
         : Math.round(this.getMaxShield() * 0.35);
@@ -208,6 +235,7 @@ export class SectorSimulation {
     this.fireCooldown = 0;
     this.missileCooldown = 1.2;
     this.teslaCooldown = 1.0;
+    this.patriotCooldown = 0.6;
     this.empCooldown = 0;
     this.empMaxCooldown = 14;
     this.hitFlash = 0;
@@ -219,6 +247,7 @@ export class SectorSimulation {
     this.entities = [];
     this.projectiles = [];
     this.missiles = [];
+    this.patriotMissiles = [];
     this.teslaArcs = [];
     this.enemyBolts = [];
     this.particles = [];
@@ -305,9 +334,21 @@ export class SectorSimulation {
     return 620 + this.upgrades.damage * 14;
   }
 
+  getPatriotSalvoSize() {
+    const lvl = this.upgrades.patriot || 0;
+    if (lvl <= 0) return 0;
+    const prestigeBonus = Math.floor((this.meta?.prestigeCount || 0) / 2);
+    return lvl + prestigeBonus;
+  }
+
   getMaxLevel(key) {
     const base = BASE_MAX_LEVELS[key] ?? 99;
-    if (key === "multiGun" || key === "missiles" || key === "tesla") {
+    if (
+      key === "multiGun" ||
+      key === "missiles" ||
+      key === "tesla" ||
+      key === "patriot"
+    ) {
       return base;
     }
     const shipBonus = Math.max(0, (this.meta?.shipLevel || 1) - 1) * 2;
@@ -328,9 +369,15 @@ export class SectorSimulation {
       multiGun: 180,
       missiles: 160,
       tesla: 150,
+      patriot: 170,
     }[key];
     const mult =
-      key === "multiGun" || key === "missiles" || key === "tesla" ? 1.85 : 1.44;
+      key === "multiGun" ||
+      key === "missiles" ||
+      key === "tesla" ||
+      key === "patriot"
+        ? 1.85
+        : 1.44;
     const lvl = this.upgrades[key] || 0;
     return Math.round(base * Math.pow(mult, lvl));
   }
@@ -358,6 +405,9 @@ export class SectorSimulation {
     }
     if (key === "tesla" && this.upgrades.tesla === 1) {
       this.teslaCooldown = 0.2;
+    }
+    if (key === "patriot" && this.upgrades.patriot === 1) {
+      this.patriotCooldown = 0.15;
     }
 
     this.audio?.playUpgrade();
@@ -514,6 +564,54 @@ export class SectorSimulation {
     }
   }
 
+  _launchPatriotInterceptors() {
+    const salvoSize = this.getPatriotSalvoSize();
+    if (salvoSize <= 0 || !this.enemyBolts.length) return;
+
+    const cx = this.width / 2;
+    const cy = this.height / 2;
+
+    const assignedBoltIds = new Set();
+    for (const pm of this.patriotMissiles) {
+      if (!pm.dead && pm.targetBoltId) {
+        assignedBoltIds.add(pm.targetBoltId);
+      }
+    }
+
+    const candidates = this.enemyBolts
+      .filter((eb) => !eb.dead && !assignedBoltIds.has(eb.id))
+      .map((eb) => ({ bolt: eb, dist: Math.hypot(eb.x - cx, eb.y - cy) }))
+      .filter((item) => item.dist > 34)
+      .sort((a, b) => a.dist - b.dist);
+
+    if (!candidates.length) return;
+
+    const lvl = this.upgrades.patriot || 1;
+    const count = Math.min(salvoSize, candidates.length);
+
+    for (let i = 0; i < count; i++) {
+      const targetBolt = candidates[i].bolt;
+      const angleToBolt = Math.atan2(targetBolt.y - cy, targetBolt.x - cx);
+      const spread = (i - (count - 1) / 2) * 0.25;
+      const launchAngle = angleToBolt + spread;
+      const speed = 340;
+
+      this.patriotMissiles.push({
+        id: this.nextId++,
+        x: cx + Math.cos(launchAngle) * 16,
+        y: cy + Math.sin(launchAngle) * 16,
+        vx: Math.cos(launchAngle) * speed,
+        vy: Math.sin(launchAngle) * speed,
+        maxSpeed: 640 + lvl * 35,
+        turnRate: 14.5 + lvl * 1.4,
+        targetBoltId: targetBolt.id,
+        life: 2.2,
+        trailTimer: 0,
+        dead: false,
+      });
+    }
+  }
+
   _triggerTeslaArc() {
     const lvl = this.upgrades.tesla;
     if (lvl <= 0) return;
@@ -579,6 +677,12 @@ export class SectorSimulation {
     });
     this.audio?.playEmp();
 
+    for (const eb of this.enemyBolts) {
+      if (!eb.dead && Math.hypot(eb.x - cx, eb.y - cy) <= blastRadius) {
+        eb.dead = true;
+      }
+    }
+
     for (const ent of this.entities) {
       if (ent.dead) continue;
       const dx = ent.x - cx;
@@ -640,6 +744,18 @@ export class SectorSimulation {
         this.missileCooldown = Math.max(
           1.25,
           3.1 - this.upgrades.missiles * 0.35
+        );
+      }
+    }
+
+    // Autonomous Patriot Anti-Ballistic Interceptor Timer
+    if ((this.upgrades.patriot || 0) > 0) {
+      this.patriotCooldown -= clampedDt;
+      if (this.patriotCooldown <= 0 && this.enemyBolts.length > 0) {
+        this._launchPatriotInterceptors();
+        this.patriotCooldown = Math.max(
+          0.32,
+          1.05 - this.upgrades.patriot * 0.14
         );
       }
     }
@@ -775,6 +891,87 @@ export class SectorSimulation {
       if (m.trailTimer <= 0) {
         m.trailTimer = 0.03;
         this._spawnParticles(m.x, m.y, "#f59e0b", 1);
+      }
+    }
+
+    // Move & guide Patriot Anti-Ballistic Interceptors
+    for (const pm of this.patriotMissiles) {
+      if (pm.dead) continue;
+      pm.life -= clampedDt;
+      if (pm.life <= 0) {
+        pm.dead = true;
+        continue;
+      }
+
+      let targetBolt = this.enemyBolts.find(
+        (eb) => !eb.dead && eb.id === pm.targetBoltId
+      );
+      if (!targetBolt) {
+        let bestDist = Infinity;
+        for (const eb of this.enemyBolts) {
+          if (eb.dead) continue;
+          const d = Math.hypot(eb.x - pm.x, eb.y - pm.y);
+          if (d < bestDist) {
+            bestDist = d;
+            targetBolt = eb;
+          }
+        }
+        if (targetBolt) pm.targetBoltId = targetBolt.id;
+      }
+
+      if (!targetBolt) {
+        pm.dead = true;
+        continue;
+      }
+
+      let currentAngle = Math.atan2(pm.vy, pm.vx);
+      const dist = Math.hypot(targetBolt.x - pm.x, targetBolt.y - pm.y);
+      const leadTime = Math.min(0.35, dist / pm.maxSpeed);
+      const aimX = targetBolt.x + targetBolt.vx * leadTime;
+      const aimY = targetBolt.y + targetBolt.vy * leadTime;
+      const desiredAngle = Math.atan2(aimY - pm.y, aimX - pm.x);
+
+      let angleDiff = desiredAngle - currentAngle;
+      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      const maxTurn = pm.turnRate * clampedDt;
+      currentAngle +=
+        Math.abs(angleDiff) <= maxTurn
+          ? angleDiff
+          : Math.sign(angleDiff) * maxTurn;
+
+      const currentSpeed = Math.min(
+        pm.maxSpeed,
+        Math.hypot(pm.vx, pm.vy) + 520 * clampedDt
+      );
+      pm.vx = Math.cos(currentAngle) * currentSpeed;
+      pm.vy = Math.sin(currentAngle) * currentSpeed;
+      pm.x += pm.vx * clampedDt;
+      pm.y += pm.vy * clampedDt;
+
+      pm.trailTimer -= clampedDt;
+      if (pm.trailTimer <= 0) {
+        pm.trailTimer = 0.025;
+        this._spawnParticles(pm.x, pm.y, "#38bdf8", 1);
+      }
+
+      // Mid-air intercept check
+      const interceptDist = Math.hypot(
+        targetBolt.x - pm.x,
+        targetBolt.y - pm.y
+      );
+      if (interceptDist <= 14) {
+        pm.dead = true;
+        targetBolt.dead = true;
+        this.shockwaves.push({
+          x: targetBolt.x,
+          y: targetBolt.y,
+          radius: 4,
+          maxRadius: 26,
+          alpha: 0.9,
+          color: "#38bdf8",
+        });
+        this._spawnParticles(targetBolt.x, targetBolt.y, "#e0f2fe", 6);
       }
     }
 
@@ -1014,6 +1211,7 @@ export class SectorSimulation {
     // Single-pass sweep
     this.projectiles = this.projectiles.filter((b) => !b.dead);
     this.missiles = this.missiles.filter((m) => !m.dead);
+    this.patriotMissiles = this.patriotMissiles.filter((pm) => !pm.dead);
     this.enemyBolts = this.enemyBolts.filter((eb) => !eb.dead);
     this.entities = this.entities.filter((e) => !e.dead);
 
@@ -1045,6 +1243,7 @@ export class SectorSimulation {
     if (this.roundComplete || this.gameOver) return;
     this.roundComplete = true;
     this.enemyBolts = [];
+    this.patriotMissiles = [];
     this.audio?.playLevelUp();
 
     const diff = this.getDifficulty();
@@ -1167,14 +1366,29 @@ export class SectorSimulation {
       if (ent.kind === "SALVAGE") {
         const heal = Math.round(this.getMaxShield() * 0.14);
         this.shield = Math.min(this.getMaxShield(), this.shield + heal);
+        if (this.meta) {
+          this.meta.gems = (this.meta.gems || 0) + 1;
+        }
+        this._spawnFloatingText(
+          ent.x,
+          ent.y - 12,
+          `+1 GEM • +${formatCompact(cr)} CR`,
+          "#fbbf24"
+        );
+      } else if (ent.kind === "DREADNOUGHT") {
         this._spawnFloatingText(
           ent.x,
           ent.y - 14,
-          `+${pts} | +${cr}CR | +${heal}SHD`,
-          "#fbbf24"
+          `BOSS DOWN • +${formatCompact(cr)} CR`,
+          "#fb923c"
         );
-      } else {
-        this._spawnFloatingText(ent.x, ent.y, `+${pts} (+${cr}CR)`, ent.color);
+      } else if (!ent.isFragment) {
+        this._spawnFloatingText(
+          ent.x,
+          ent.y,
+          `+${formatCompact(cr)} CR`,
+          ent.color
+        );
       }
     }
   }
@@ -1529,13 +1743,13 @@ export class SectorSimulation {
   }
 
   _spawnFloatingText(x, y, text, color) {
-    if (this.floatingTexts.length > 28) this.floatingTexts.shift();
+    if (this.floatingTexts.length > 14) this.floatingTexts.shift();
     this.floatingTexts.push({
       x,
       y,
       text,
       color,
-      life: 0.95,
+      life: 0.9,
     });
   }
 
@@ -1630,6 +1844,7 @@ export class SectorSimulation {
       Math.round((this.roundKills / Math.max(1, this.roundKillTarget)) * 100)
     );
     const gunLabels = ["ALT-1", "TWIN-2", "QUAD-4", "PENTA-5"];
+    const patriotSalvo = this.getPatriotSalvoSize();
     return {
       score: this.score,
       credits: this.credits,
@@ -1702,6 +1917,16 @@ export class SectorSimulation {
             this.upgrades.tesla === 0
               ? "OFFLINE"
               : `${this.upgrades.tesla}x ARC`,
+        },
+        patriot: {
+          level: this.upgrades.patriot || 0,
+          maxLevel: this.getMaxLevel("patriot"),
+          maxed: this.isMaxed("patriot"),
+          cost: this.getUpgradeCost("patriot"),
+          stat:
+            (this.upgrades.patriot || 0) === 0
+              ? "OFFLINE"
+              : `${patriotSalvo} INT`,
         },
       },
     };

@@ -214,6 +214,25 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled, lockedTarget }) {
       ctx.restore();
     }
 
+    // Render Patriot Anti-Ballistic Interceptors
+    for (const pm of sim.patriotMissiles || []) {
+      const ang = Math.atan2(pm.vy, pm.vx);
+      ctx.save();
+      ctx.translate(pm.x, pm.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = "#e0f2fe";
+      ctx.shadowColor = "#38bdf8";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(7, 0);
+      ctx.lineTo(-5, -2.5);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-5, 2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Point-Defense Tesla Lightning Arcs
     for (const arc of sim.teslaArcs) {
       ctx.save();
