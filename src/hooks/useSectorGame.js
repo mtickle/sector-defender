@@ -7,6 +7,7 @@ import {
   saveMeta,
   getShipLevelUpCost,
   getPermUpgradeCost,
+  getQuantumTechCost,
 } from "../engine/MetaProgression";
 
 const HOTKEY_MAP = {
@@ -17,6 +18,7 @@ const HOTKEY_MAP = {
   5: "multiGun",
   6: "missiles",
   7: "tesla",
+  8: "patriot",
 };
 
 export function useSectorGame() {
@@ -75,7 +77,7 @@ export function useSectorGame() {
     return () => clearInterval(hudInterval);
   }, [syncHud]);
 
-  // Silent desktop hotkeys (1-7 upgrades, E for EMP)
+  // Silent desktop hotkeys (1-8 upgrades, E for EMP)
   useEffect(() => {
     const onKeyDown = (e) => {
       const sim = simRef.current;
@@ -137,6 +139,23 @@ export function useSectorGame() {
       setMeta(nextMeta);
       simRef.current.meta = nextMeta;
       audioRef.current?.playUpgrade();
+    },
+
+    buyQuantumTech: (key) => {
+      const tech = meta.quantumTech || {};
+      const rank = tech[key] || 0;
+      const cost = getQuantumTechCost(key, rank);
+      if ((meta.quantumCores || 0) < cost) return;
+
+      const nextMeta = saveMeta({
+        ...meta,
+        quantumCores: meta.quantumCores - cost,
+        quantumTech: { ...tech, [key]: rank + 1 },
+      });
+      setMeta(nextMeta);
+      simRef.current.meta = nextMeta;
+      audioRef.current?.playUpgrade();
+      syncHud();
     },
 
     selectHull: (hullId) => {

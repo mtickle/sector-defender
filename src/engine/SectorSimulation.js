@@ -499,6 +499,7 @@ export class SectorSimulation {
 
   _launchMissileSalvo() {
     const lvl = this.upgrades.missiles;
+
     if (lvl <= 0) return;
 
     const visibleTargets = this.entities.filter(
@@ -513,6 +514,8 @@ export class SectorSimulation {
 
     const cx = this.width / 2;
     const cy = this.height / 2;
+    const extraPods = this.meta?.quantumTech?.auxMissiles || 0;
+    const salvoCount = Math.min(lvl, 4) + extraPods;
 
     const inboundDmgByTarget = new Map();
     for (const m of this.missiles) {
@@ -534,7 +537,7 @@ export class SectorSimulation {
       return scoreB - scoreA;
     });
 
-    const salvoCount = Math.min(lvl, 4);
+    // /const salvoCount = Math.min(lvl, 4);
     const { damageMult } = getPrestigeMultipliers(this.meta?.quantumCores || 0);
 
     for (let i = 0; i < salvoCount; i++) {
@@ -1906,7 +1909,10 @@ export class SectorSimulation {
           stat:
             this.upgrades.missiles === 0
               ? "OFFLINE"
-              : `${Math.min(this.upgrades.missiles, 4)} PODS`,
+              : `${
+                  Math.min(this.upgrades.missiles, 4) +
+                  (this.meta?.quantumTech?.auxMissiles || 0)
+                } PODS`,
         },
         tesla: {
           level: this.upgrades.tesla,

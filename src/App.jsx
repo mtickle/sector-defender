@@ -33,6 +33,7 @@ export default function App() {
           meta={meta}
           onUpgradeShip={actions.upgradeShip}
           onBuyPerm={actions.buyPermUpgrade}
+          onBuyQuantumTech={actions.buyQuantumTech}
           onSelectHull={actions.selectHull}
           onPrestige={actions.prestige}
           onNextRound={actions.nextRound}
