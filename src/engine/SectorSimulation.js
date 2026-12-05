@@ -164,6 +164,9 @@ export class SectorSimulation {
     this.roundKillTarget = Math.round(baseTarget * quotaScale);
     this.roundKills = 0;
     this.roundComplete = false;
+    this.spawningHalted = false;
+    this.mopUpTimer = 0;
+    this.victoryDelayTimer = 0;
 
     const hull =
       HULL_PROFILES[meta?.selectedHull || "VANGUARD"] || HULL_PROFILES.VANGUARD;
@@ -659,28 +662,46 @@ export class SectorSimulation {
       this._spawnBossDreadnought();
     }
 
-    // Continuous Round Spawning scaled by Difficulty
-    this.spawnTimer -= clampedDt;
-    if (this.spawnTimer <= 0) {
-      const baseCluster = this.bossSpawned
-        ? 1
-        : this.round >= 3 && Math.random() < 0.38
-        ? 3
-        : this.round >= 2
-        ? 2
-        : 1;
-      const clusterSize = Math.max(
-        1,
-        baseCluster + (this.bossSpawned ? 0 : diff.clusterBonus)
-      );
-      const baseAngle = Math.random() * Math.PI * 2;
-      for (let i = 0; i < clusterSize; i++) {
-        this._spawnEntity(baseAngle + (i - (clusterSize - 1) / 2) * 0.28);
+    // Halt spawning once quota and any boss are cleared so field sweeps clean
+    const remainingQuota = Math.max(0, this.roundKillTarget - this.roundKills);
+    if (remainingQuota <= 0 && (!this.isBossRound || this.bossDefeated)) {
+      this.spawningHalted = true;
+    }
+
+    // Continuous Round Spawning with End-of-Round Tapering
+    if (!this.spawningHalted) {
+      this.spawnTimer -= clampedDt;
+      if (this.spawnTimer <= 0) {
+        const progressRatio =
+          this.roundKills / Math.max(1, this.roundKillTarget);
+        const isTapering = progressRatio >= 0.75 || this.bossSpawned;
+
+        const baseCluster = isTapering
+          ? 1
+          : this.round >= 3 && Math.random() < 0.38
+          ? 3
+          : this.round >= 2
+          ? 2
+          : 1;
+
+        const maxNeeded = Math.max(1, Math.ceil(remainingQuota));
+        const clusterSize = Math.min(
+          maxNeeded,
+          Math.max(1, baseCluster + (isTapering ? 0 : diff.clusterBonus))
+        );
+
+        const baseAngle = Math.random() * Math.PI * 2;
+        for (let i = 0; i < clusterSize; i++) {
+          this._spawnEntity(baseAngle + (i - (clusterSize - 1) / 2) * 0.28);
+        }
+
+        const baseInterval = Math.max(0.45, 1.42 - this.round * 0.085);
+        const taperMult = isTapering ? 1.65 : 1.0;
+        this.spawnTimer =
+          (this.bossSpawned ? baseInterval * 1.9 : baseInterval) *
+          diff.spawnIntervalMult *
+          taperMult;
       }
-      const baseInterval = Math.max(0.45, 1.42 - this.round * 0.085);
-      this.spawnTimer =
-        (this.bossSpawned ? baseInterval * 1.9 : baseInterval) *
-        diff.spawnIntervalMult;
     }
 
     // Move player projectiles
@@ -888,7 +909,18 @@ export class SectorSimulation {
       ent.x += ent.vx * clampedDt;
       ent.y += ent.vy * clampedDt;
 
-      if (ent.kind === "SALVAGE") {
+      // During end-of-round mop-up, prune any entity that drifts off-screen
+      if (this.spawningHalted) {
+        const offScreen =
+          ent.x < -12 ||
+          ent.x > this.width + 12 ||
+          ent.y < -12 ||
+          ent.y > this.height + 12;
+        if (offScreen && ent.age > 0.8) {
+          ent.dead = true;
+          continue;
+        }
+      } else if (ent.kind === "SALVAGE") {
         const margin = 70;
         if (
           ent.age > 2.5 &&
@@ -984,6 +1016,69 @@ export class SectorSimulation {
     this.missiles = this.missiles.filter((m) => !m.dead);
     this.enemyBolts = this.enemyBolts.filter((eb) => !eb.dead);
     this.entities = this.entities.filter((e) => !e.dead);
+
+    // Clean-Field Victory Check with Mop-Up Failsafe
+    const bossClearedOk = !this.isBossRound || this.bossDefeated;
+    if (
+      this.roundKills >= this.roundKillTarget &&
+      bossClearedOk &&
+      !this.roundComplete &&
+      !this.gameOver
+    ) {
+      this.mopUpTimer += clampedDt;
+
+      // After 2.5s of mop-up, silently clear any unreachable/off-screen stragglers
+      if (this.mopUpTimer >= 2.5 && this.entities.length > 0) {
+        this.entities = [];
+      }
+
+      if (this.entities.length === 0) {
+        this.victoryDelayTimer += clampedDt;
+        if (this.victoryDelayTimer >= 0.55) {
+          this._completeRound();
+        }
+      }
+    }
+  }
+
+  _completeRound() {
+    if (this.roundComplete || this.gameOver) return;
+    this.roundComplete = true;
+    this.enemyBolts = [];
+    this.audio?.playLevelUp();
+
+    const diff = this.getDifficulty();
+    const baseGems = 6 + this.round * 4;
+    const triageBonus = Math.round(
+      (this.stats.highValueKills / Math.max(1, this.stats.kills)) * 6
+    );
+    const unspentCrBonus = Math.floor(this.credits / 180);
+    const bossMult = this.isBossRound ? 2.0 : 1.0;
+    const mutatorMult = this.mutator?.id === "PIRATE_SURGE" ? 1.25 : 1.0;
+    const gemMagnetMult =
+      1 + (this.meta?.permanentUpgrades?.gemMagnet || 0) * 0.1;
+
+    const gemsEarned = Math.max(
+      5,
+      Math.round(
+        (baseGems + triageBonus + unspentCrBonus) *
+          bossMult *
+          mutatorMult *
+          gemMagnetMult *
+          diff.gemBonusMult
+      )
+    );
+
+    if (this.onRoundComplete) {
+      this.onRoundComplete({
+        round: this.round,
+        kills: Math.floor(this.roundKills),
+        target: this.roundKillTarget,
+        score: this.score,
+        gemsEarned,
+        pendingCores: this.getPendingQuantumCores(),
+      });
+    }
   }
 
   _killEntity(ent, awardPoints) {
@@ -1080,50 +1175,6 @@ export class SectorSimulation {
         );
       } else {
         this._spawnFloatingText(ent.x, ent.y, `+${pts} (+${cr}CR)`, ent.color);
-      }
-
-      const bossClearedOk = !this.isBossRound || this.bossDefeated;
-      if (
-        this.roundKills >= this.roundKillTarget &&
-        bossClearedOk &&
-        !this.roundComplete &&
-        !this.gameOver
-      ) {
-        this.roundComplete = true;
-        this.audio?.playLevelUp();
-
-        const diff = this.getDifficulty();
-        const baseGems = 6 + this.round * 4;
-        const triageBonus = Math.round(
-          (this.stats.highValueKills / Math.max(1, this.stats.kills)) * 6
-        );
-        const unspentCrBonus = Math.floor(this.credits / 180);
-        const bossMult = this.isBossRound ? 2.0 : 1.0;
-        const mutatorMult = this.mutator?.id === "PIRATE_SURGE" ? 1.25 : 1.0;
-        const gemMagnetMult =
-          1 + (this.meta?.permanentUpgrades?.gemMagnet || 0) * 0.1;
-
-        const gemsEarned = Math.max(
-          5,
-          Math.round(
-            (baseGems + triageBonus + unspentCrBonus) *
-              bossMult *
-              mutatorMult *
-              gemMagnetMult *
-              diff.gemBonusMult
-          )
-        );
-
-        if (this.onRoundComplete) {
-          this.onRoundComplete({
-            round: this.round,
-            kills: Math.floor(this.roundKills),
-            target: this.roundKillTarget,
-            score: this.score,
-            gemsEarned,
-            pendingCores: this.getPendingQuantumCores(),
-          });
-        }
       }
     }
   }
@@ -1586,7 +1637,7 @@ export class SectorSimulation {
       shield: Math.round(this.shield),
       maxShield: this.getMaxShield(),
       round: this.round,
-      roundKills: Math.floor(this.roundKills),
+      roundKills: Math.min(this.roundKillTarget, Math.floor(this.roundKills)),
       roundKillTarget: this.roundKillTarget,
       roundPct,
       mutator: this.mutator,

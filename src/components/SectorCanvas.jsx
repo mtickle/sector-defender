@@ -520,7 +520,7 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled, lockedTarget }) {
   return (
     <canvas
       ref={canvasRef}
-      className="block h-full w-full touch-none select-none cursor-crosshair"
+      className="fixed inset-0 z-0 block h-full w-full touch-none select-none cursor-crosshair"
     />
   );
 }

@@ -31,8 +31,6 @@ export function useSectorGame() {
   }
   if (!aiRef.current) aiRef.current = new TacticalTriageAI();
 
-  const [aiEnabled, setAiEnabled] = useState(true);
-  const [policy, setPolicy] = useState("BALANCED");
   const [muted, setMuted] = useState(false);
   const [hud, setHud] = useState(() => simRef.current.getHudState());
   const [roundSummary, setRoundSummary] = useState(null);
@@ -42,7 +40,6 @@ export function useSectorGame() {
     if (simRef.current) setHud(simRef.current.getHudState());
   }, []);
 
-  // Wire simulation callbacks & 15Hz HUD polling
   useEffect(() => {
     const sim = simRef.current;
 
@@ -78,7 +75,7 @@ export function useSectorGame() {
     return () => clearInterval(hudInterval);
   }, [syncHud]);
 
-  // Global keyboard shortcuts (1-7 upgrades, E for EMP)
+  // Silent desktop hotkeys (1-7 upgrades, E for EMP)
   useEffect(() => {
     const onKeyDown = (e) => {
       const sim = simRef.current;
@@ -99,13 +96,6 @@ export function useSectorGame() {
   }, [roundSummary, postMortem, syncHud]);
 
   const actions = {
-    toggleAi: () => setAiEnabled((v) => !v),
-
-    setPolicy: (nextPolicy) => {
-      setPolicy(nextPolicy);
-      aiRef.current.setPolicy(nextPolicy);
-    },
-
     setDifficulty: (nextLevel) => {
       const clamped = Math.max(0, Math.min(20, Number(nextLevel)));
       setMeta((prev) => {
@@ -117,11 +107,6 @@ export function useSectorGame() {
     },
 
     toggleMute: () => setMuted(audioRef.current.toggleMute()),
-
-    triggerEmp: () => {
-      simRef.current.applyCommand({ triggerEmp: true }, 0);
-      syncHud();
-    },
 
     buyUpgrade: (key) => {
       if (simRef.current.buyUpgrade(key)) syncHud();
@@ -199,8 +184,6 @@ export function useSectorGame() {
     aiRef,
     meta,
     hud,
-    aiEnabled,
-    policy,
     muted,
     roundSummary,
     postMortem,
