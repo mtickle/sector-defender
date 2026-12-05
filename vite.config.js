@@ -30,6 +30,7 @@ export default defineConfig({
       "@components": fileURLToPath(
         new URL("./src/components", import.meta.url)
       ),
+      "@engine": fileURLToPath(new URL("./src/engine", import.meta.url)),
       "@data": fileURLToPath(new URL("./src/data", import.meta.url)),
       "@hooks": fileURLToPath(new URL("./src/hooks", import.meta.url)),
       "@pages": fileURLToPath(new URL("./src/pages", import.meta.url)),
