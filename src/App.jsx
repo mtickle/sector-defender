@@ -2,10 +2,9 @@ import { useSectorGame } from "./hooks/useSectorGame";
 import { SectorCanvas } from "./components/SectorCanvas";
 import { TopTelemetryHud } from "./components/TopTelemetryHud";
 import { UpgradeDock } from "./components/UpgradeDock";
-//import { CodexDrawer } from "./components/CodexDrawer";
+import { EntityCodexDrawer } from "./components/EntityCodexDrawer";
 import { DrydockModal } from "./components/DrydockModal";
 import { GameOverModal } from "./components/GameOverModal";
-import { EntityCodexDrawer } from "./components/EntityCodexDrawer";
 
 export default function App() {
   const { simRef, aiRef, meta, hud, muted, roundSummary, postMortem, actions } =
@@ -13,8 +12,6 @@ export default function App() {
 
   return (
     <div className="relative flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-slate-950 text-slate-100 select-none">
-      <SectorCanvas simRef={simRef} aiRef={aiRef} aiEnabled={true} />
-
       <TopTelemetryHud
         hud={hud}
         meta={meta}
@@ -23,7 +20,13 @@ export default function App() {
         onToggleMute={actions.toggleMute}
       />
 
-      <EntityCodexDrawer killsByKind={hud.killsByKind} />
+      {/* Framed 1:1 Square Playfield */}
+      <main className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-2.5">
+        <div className="relative aspect-square h-full max-h-full w-auto max-w-full overflow-hidden rounded-2xl border border-cyan-500/35 bg-slate-950/90 shadow-[0_0_30px_rgba(6,182,212,0.12)]">
+          <SectorCanvas simRef={simRef} aiRef={aiRef} aiEnabled={true} />
+          <EntityCodexDrawer killsByKind={hud.killsByKind} />
+        </div>
+      </main>
 
       <UpgradeDock hud={hud} onBuyUpgrade={actions.buyUpgrade} />
 
