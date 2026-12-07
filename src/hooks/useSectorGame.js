@@ -5,6 +5,7 @@ import { TacticalTriageAI } from "../engine/TacticalTriageAI";
 import {
   loadMeta,
   saveMeta,
+  resetMeta,
   getShipLevelUpCost,
   getPermUpgradeCost,
   getQuantumTechCost,
@@ -105,6 +106,20 @@ export function useSectorGame() {
         if (simRef.current) simRef.current.meta = nextMeta;
         return nextMeta;
       });
+      syncHud();
+    },
+
+    newGame: () => {
+      const freshMeta = resetMeta();
+      setMeta(freshMeta);
+      setRoundSummary(null);
+      setPostMortem(null);
+      if (simRef.current) {
+        simRef.current.lifetimeKillsByKind = {
+          ...(freshMeta.lifetimeKillsByKind || {}),
+        };
+        simRef.current.startRound(1, freshMeta, false);
+      }
       syncHud();
     },
 

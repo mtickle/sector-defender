@@ -1,26 +1,6 @@
+import { useState, useEffect } from "react";
 import { getDifficultyTuning } from "../engine/MetaProgression";
-
-function formatCompact(value) {
-  const num = Number(value) || 0;
-  const abs = Math.abs(num);
-  if (abs < 10_000) return Math.round(num).toLocaleString();
-
-  const units = [
-    { threshold: 1e12, suffix: "T" },
-    { threshold: 1e9, suffix: "B" },
-    { threshold: 1e6, suffix: "M" },
-    { threshold: 1e3, suffix: "K" },
-  ];
-
-  for (const { threshold, suffix } of units) {
-    if (abs >= threshold) {
-      const scaled = num / threshold;
-      const decimals = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
-      return `${Number(scaled.toFixed(decimals))}${suffix}`;
-    }
-  }
-  return Math.round(num).toLocaleString();
-}
+import { formatCompact } from "../utils/formatters";
 
 export function TopTelemetryHud({
   hud,
@@ -28,7 +8,25 @@ export function TopTelemetryHud({
   muted,
   onChangeDifficulty,
   onToggleMute,
+  onNewGame,
 }) {
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const timer = setTimeout(() => setConfirmReset(false), 3000);
+    return () => clearTimeout(timer);
+  }, [confirmReset]);
+
+  const handleNewGameClick = () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setConfirmReset(false);
+    onNewGame?.();
+  };
+
   const shieldPct = Math.round((hud.shield / Math.max(1, hud.maxShield)) * 100);
   const diff = getDifficultyTuning(meta.difficulty ?? 5);
   const badgeTone =
@@ -40,24 +38,16 @@ export function TopTelemetryHud({
       ? "border-amber-500/50 text-amber-300"
       : "border-rose-500/70 text-rose-400";
 
-  const pillBase =
-    "inline-flex items-center rounded-lg border px-2 py-1 text-[10px] font-bold leading-none tracking-wider whitespace-nowrap";
-
   return (
     <header className="relative z-10 mx-auto w-full max-w-2xl px-2.5 pt-2">
-      <div className="rounded-xl border border-cyan-500/25 bg-slate-950/80 px-2.5 py-2 backdrop-blur-md">
-        {/* Top Row: 5 Primary Counters */}
-        <div className="grid grid-cols-5 items-center gap-1 font-mono tabular-nums">
-          <StatCell
-            label="SCORE"
-            value={formatCompact(hud.score)}
-            color="text-cyan-300"
-          />
+      <div className="rounded-xl border border-cyan-500/25 bg-slate-950/85 px-2.5 py-2 backdrop-blur-md">
+        {/* Row 1: 4 Spendable / Active Multipliers */}
+        <div className="grid grid-cols-4 items-center gap-1 font-mono tabular-nums">
           <StatCell
             label="CREDITS"
             value={formatCompact(hud.credits)}
             color="text-emerald-400"
-            align="center"
+            align="left"
           />
           <StatCell
             label="GEMS"
@@ -79,11 +69,11 @@ export function TopTelemetryHud({
           />
         </div>
 
-        {/* Middle Row: Difficulty, Shield & Round Progress */}
-        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-800/80 pt-1.5 font-mono text-[10px] tabular-nums">
+        {/* Row 2: Difficulty Slider, Compact Shield, Audio & New Game */}
+        <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-slate-800/80 pt-1.5 font-mono text-[10px] tabular-nums">
           <div
             title={`DIFF ${diff.level} (${diff.label}) • HP ${diff.hpMult}x • SPD ${diff.speedMult}x • DMG ${diff.damageTakenMult}x`}
-            className={`flex shrink-0 items-center gap-1 rounded-md border bg-slate-950/85 px-1.5 py-0.5 ${badgeTone}`}
+            className={`flex shrink-0 items-center gap-1 rounded-md border bg-slate-950/90 px-1.5 py-0.5 ${badgeTone}`}
           >
             <button
               disabled={diff.level <= 0}
@@ -103,7 +93,7 @@ export function TopTelemetryHud({
               step={1}
               value={diff.level}
               onChange={(e) => onChangeDifficulty?.(Number(e.target.value))}
-              className="h-1 w-12 cursor-pointer accent-rose-400 sm:w-14"
+              className="h-1 w-10 cursor-pointer accent-rose-400 sm:w-16"
             />
             <button
               disabled={diff.level >= 20}
@@ -115,63 +105,61 @@ export function TopTelemetryHud({
             </button>
           </div>
 
-          <span
-            className={`shrink-0 whitespace-nowrap ${
-              shieldPct < 30
-                ? "font-bold text-rose-400 animate-pulse"
-                : "text-sky-300"
-            }`}
-          >
-            SHIELD {hud.shield}/{hud.maxShield}
-          </span>
-
-          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-            <span className="text-cyan-200">
-              ROUND {hud.round} • {hud.roundKills}/{hud.roundKillTarget}
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`whitespace-nowrap font-bold ${
+                shieldPct < 30 ? "text-rose-400 animate-pulse" : "text-sky-300"
+              }`}
+            >
+              SHD {formatCompact(hud.shield)}/{formatCompact(hud.maxShield)}
             </span>
-            <div className="h-1.5 w-10 overflow-hidden rounded-full bg-slate-800 sm:w-12">
+
+            <button
+              onClick={onToggleMute}
+              className="inline-flex items-center rounded-md border border-slate-700/80 bg-slate-950/90 px-1.5 py-0.5 text-[10px] text-slate-300 transition hover:border-slate-500"
+              aria-label="Toggle audio"
+            >
+              {muted ? "🔇" : "🔊"}
+            </button>
+
+            <button
+              onClick={handleNewGameClick}
+              title="Wipe all progress and start a fresh run"
+              className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9px] font-bold tracking-wider whitespace-nowrap transition ${
+                confirmReset
+                  ? "border-rose-500 bg-rose-600/30 text-rose-200 animate-pulse"
+                  : "border-slate-700/80 bg-slate-950/90 text-slate-400 hover:border-rose-500/50 hover:text-rose-300"
+              }`}
+            >
+              {confirmReset ? "RESET?" : "NEW"}
+            </button>
+          </div>
+        </div>
+
+        {/* Row 3: Dedicated Wave Progress Bar & Active Mutator */}
+        <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5 font-mono text-[10px] tabular-nums">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="shrink-0 font-bold text-cyan-200 whitespace-nowrap">
+              RND {hud.round} • {formatCompact(hud.roundKills)}/
+              {formatCompact(hud.roundKillTarget)}
+            </span>
+            <div className="h-1.5 min-w-[40px] flex-1 overflow-hidden rounded-full bg-slate-800">
               <div
                 className="h-full bg-gradient-to-r from-cyan-400 to-fuchsia-400 transition-all duration-150"
                 style={{ width: `${hud.roundPct}%` }}
               />
             </div>
           </div>
-        </div>
-      </div>
-
-      {/* Bottom Row: Single-Line Status Pills + Audio */}
-      <div className="mt-1.5 flex items-center justify-between gap-1 font-mono">
-        <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
-          <span
-            className={`${pillBase} shrink-0 border-fuchsia-500/35 bg-slate-950/80 text-fuchsia-300`}
-          >
-            SHIP {meta.shipLevel}
-          </span>
-
-          <span
-            title={`Prestige Rank ${meta.prestigeCount || 0}`}
-            className={`${pillBase} shrink-0 border-purple-400/40 bg-purple-950/70 text-purple-200`}
-          >
-            PRESTIGE {meta.prestigeCount || 0}
-          </span>
 
           {hud.mutator && (
             <span
               title={hud.mutator.desc}
-              className={`${pillBase} truncate border-indigo-400/35 bg-indigo-950/75 text-indigo-300`}
+              className="shrink-0 rounded-md border border-indigo-400/35 bg-indigo-950/75 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-indigo-300 whitespace-nowrap"
             >
               {hud.mutator.name}
             </span>
           )}
         </div>
-
-        <button
-          onClick={onToggleMute}
-          className={`${pillBase} shrink-0 border-slate-700/80 bg-slate-950/80 text-slate-300 transition hover:border-slate-500`}
-          aria-label="Toggle audio"
-        >
-          {muted ? "🔇" : "🔊"}
-        </button>
       </div>
     </header>
   );

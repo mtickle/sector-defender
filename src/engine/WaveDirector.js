@@ -4,6 +4,17 @@ function getArenaScale(sim) {
   return Math.max(0.58, Math.min(1.0, Math.min(sim.width, sim.height) / 640));
 }
 
+function getSquarePerimeterPoint(cx, cy, angle, pad) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const maxAxis = Math.max(Math.abs(cos), Math.abs(sin)) || 1;
+  const distToEdge = Math.min(cx, cy) / maxAxis + pad;
+  return {
+    x: cx + cos * distToEdge,
+    y: cy + sin * distToEdge,
+  };
+}
+
 function pickTemplateForRound(sim) {
   const r = Math.random();
   const mut = sim.mutator?.id;
@@ -30,9 +41,6 @@ export function spawnEntity(sim, spawnAngle) {
   const scale = getArenaScale(sim);
   const cx = sim.width / 2;
   const cy = sim.height / 2;
-  const spawnDist = Math.hypot(cx, cy) + 22 * scale;
-  const sx = cx + Math.cos(spawnAngle) * spawnDist;
-  const sy = cy + Math.sin(spawnAngle) * spawnDist;
 
   const template = pickTemplateForRound(sim);
   const mutSpeedMult = sim.mutator?.id === "METEOR_STORM" ? 1.18 : 1.0;
@@ -76,6 +84,13 @@ export function spawnEntity(sim, spawnAngle) {
       rewardMult = 0.85;
     }
   }
+
+  const { x: sx, y: sy } = getSquarePerimeterPoint(
+    cx,
+    cy,
+    spawnAngle,
+    radius + 6
+  );
 
   const maxSpeed = template.speed * speedScale * speedTierMult;
 
@@ -136,9 +151,13 @@ export function spawnBossDreadnought(sim) {
   const cx = sim.width / 2;
   const cy = sim.height / 2;
   const spawnAngle = -Math.PI / 2 + (Math.random() - 0.5) * 1.2;
-  const spawnDist = Math.hypot(cx, cy) + 28 * scale;
-  const sx = cx + Math.cos(spawnAngle) * spawnDist;
-  const sy = cy + Math.sin(spawnAngle) * spawnDist;
+  const radius = ENTITY_TYPES.DREADNOUGHT.radius * scale;
+  const { x: sx, y: sy } = getSquarePerimeterPoint(
+    cx,
+    cy,
+    spawnAngle,
+    radius + 6
+  );
 
   const bossTier = Math.max(1, Math.floor(sim.round / 5));
   const maxHp = Math.round(
@@ -166,7 +185,7 @@ export function spawnBossDreadnought(sim) {
     credits: ENTITY_TYPES.DREADNOUGHT.credits * bossTier,
     hp: maxHp,
     maxHp,
-    radius: ENTITY_TYPES.DREADNOUGHT.radius * scale,
+    radius,
     damage: ENTITY_TYPES.DREADNOUGHT.damage,
     color: ENTITY_TYPES.DREADNOUGHT.color,
     x: sx,

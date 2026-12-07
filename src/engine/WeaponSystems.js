@@ -275,7 +275,7 @@ export function detonateEmpPulse(sim, onKillEntity) {
 }
 
 export function updateOrdnanceGuidance(sim, dt) {
-  // Move player railgun bolts
+  // Move player railgun bolts (terminate cleanly at the visible frame edge)
   for (const b of sim.projectiles) {
     if (b.dead) continue;
     b.x += b.vx * dt;
@@ -283,10 +283,10 @@ export function updateOrdnanceGuidance(sim, dt) {
     b.life -= dt;
     if (
       b.life <= 0 ||
-      b.x < -40 ||
-      b.x > sim.width + 40 ||
-      b.y < -40 ||
-      b.y > sim.height + 40
+      b.x < 0 ||
+      b.x > sim.width ||
+      b.y < 0 ||
+      b.y > sim.height
     ) {
       b.dead = true;
     }

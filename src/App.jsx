@@ -18,6 +18,7 @@ export default function App() {
         muted={muted}
         onChangeDifficulty={actions.setDifficulty}
         onToggleMute={actions.toggleMute}
+        onNewGame={actions.newGame}
       />
 
       {/* Framed 1:1 Square Playfield */}

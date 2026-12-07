@@ -2,11 +2,15 @@ import { ENTITY_TYPES, generateAsteroidShape } from "./EntityCatalog";
 import { getPrestigeMultipliers } from "./MetaProgression";
 import { formatCompact } from "../utils/formatters";
 
+function isInsideArena(sim, ent) {
+  return ent.x >= 0 && ent.x <= sim.width && ent.y >= 0 && ent.y <= sim.height;
+}
+
 export function resolveProjectileCollisions(sim) {
   for (const b of sim.projectiles) {
     if (b.dead) continue;
     for (const ent of sim.entities) {
-      if (ent.dead || ent.spawnGrace > 0) continue;
+      if (ent.dead || ent.spawnGrace > 0 || !isInsideArena(sim, ent)) continue;
       const dx = b.x - ent.x;
       const dy = b.y - ent.y;
       const hitDist = ent.radius + 5;
@@ -28,7 +32,7 @@ export function resolveProjectileCollisions(sim) {
   for (const m of sim.missiles) {
     if (m.dead) continue;
     for (const ent of sim.entities) {
-      if (ent.dead || ent.spawnGrace > 0) continue;
+      if (ent.dead || ent.spawnGrace > 0 || !isInsideArena(sim, ent)) continue;
       const dx = m.x - ent.x;
       const dy = m.y - ent.y;
       const hitDist = ent.radius + 7;
@@ -45,7 +49,13 @@ export function resolveProjectileCollisions(sim) {
         sim._spawnParticles(m.x, m.y, "#f59e0b", 12);
 
         for (const other of sim.entities) {
-          if (other.dead || other.spawnGrace > 0) continue;
+          if (
+            other.dead ||
+            other.spawnGrace > 0 ||
+            !isInsideArena(sim, other)
+          ) {
+            continue;
+          }
           const splashDist = Math.hypot(other.x - m.x, other.y - m.y);
           if (splashDist <= m.splashRadius) {
             const falloff = other.id === ent.id ? 1.0 : 0.65;
@@ -104,7 +114,9 @@ export function killEntity(sim, ent, awardPoints) {
     });
 
     for (const other of sim.entities) {
-      if (other.dead || other.id === ent.id) continue;
+      if (other.dead || other.id === ent.id || !isInsideArena(sim, other)) {
+        continue;
+      }
       if (Math.hypot(other.x - ent.x, other.y - ent.y) <= chainRadius) {
         other.hp -= 65;
         if (other.hp <= 0) {

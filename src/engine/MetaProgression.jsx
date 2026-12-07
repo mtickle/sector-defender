@@ -104,6 +104,11 @@ export const QUANTUM_TECH = {
   },
 };
 
+export function resetMeta() {
+  localStorage.removeItem(STORAGE_KEY);
+  return loadMeta();
+}
+
 export function createEmptyKillLedger() {
   return {
     ASTEROID: 0,
