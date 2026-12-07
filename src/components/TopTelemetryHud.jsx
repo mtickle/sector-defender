@@ -47,13 +47,19 @@ export function TopTelemetryHud({
             : "border-cyan-500/25 bg-slate-950/85"
         }`}
       >
-        {/* Row 1: 4 Spendable / Active Multipliers */}
-        <div className="grid grid-cols-4 items-center gap-1 font-mono tabular-nums">
+        {/* Row 1: Round, Spendable Currencies & Combo */}
+        <div className="grid grid-cols-5 items-center gap-1 font-mono tabular-nums">
+          <StatCell
+            label="ROUND"
+            value={hud.round}
+            color="text-cyan-300"
+            align="left"
+          />
           <StatCell
             label="CREDITS"
             value={formatCompact(hud.credits)}
             color="text-emerald-400"
-            align="left"
+            align="center"
           />
           <StatCell
             label="GEMS"
@@ -150,7 +156,7 @@ export function TopTelemetryHud({
           </div>
         </div>
 
-        {/* Row 3: Dedicated Wave / Bonus Timer Bar & Active Mutator */}
+        {/* Row 3: Quota Progress Bar & Active Mutator */}
         <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5 font-mono text-[10px] tabular-nums">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <span
@@ -159,10 +165,10 @@ export function TopTelemetryHud({
               }`}
             >
               {hud.isBonusMeteorRound
-                ? `BONUS ${hud.round} • ${hud.bonusTimer.toFixed(1)}s`
-                : `RND ${hud.round} • ${formatCompact(
-                    hud.roundKills
-                  )}/${formatCompact(hud.roundKillTarget)}`}
+                ? `TIMER: ${hud.bonusTimer.toFixed(1)}s`
+                : `QUOTA: ${formatCompact(hud.roundKills)}/${formatCompact(
+                    hud.roundKillTarget
+                  )}`}
             </span>
             <div className="h-1.5 min-w-[40px] flex-1 overflow-hidden rounded-full bg-slate-800">
               <div
@@ -203,11 +209,11 @@ function StatCell({ label, value, color, align = "left" }) {
       : "text-left";
   return (
     <div className={`${alignClass} min-w-0`}>
-      <div className="text-[8px] tracking-wider text-slate-400 sm:text-[9px] sm:tracking-widest">
+      <div className="text-[10px] tracking-wider text-slate-400 sm:text-[9px] md:tracking-widest">
         {label}
       </div>
       <div
-        className={`font-display truncate text-xs font-extrabold sm:text-base ${color}`}
+        className={`font-mono tabular-nums truncate text-xs font-bold sm:text-base ${color}`}
       >
         {value}
       </div>
