@@ -2,46 +2,28 @@ import { useState } from "react";
 import {
   HULL_PROFILES,
   PERM_UPGRADES,
+  WEAPON_ARMORY,
   QUANTUM_TECH,
   getShipLevelUpCost,
   getPermUpgradeCost,
+  getWeaponUpgradeCost,
   getQuantumTechCost,
   getPrestigeMultipliers,
 } from "../engine/MetaProgression";
-
-function formatCompact(value) {
-  const num = Number(value) || 0;
-  const abs = Math.abs(num);
-  if (abs < 10_000) return Math.round(num).toLocaleString();
-
-  const units = [
-    { threshold: 1e12, suffix: "T" },
-    { threshold: 1e9, suffix: "B" },
-    { threshold: 1e6, suffix: "M" },
-    { threshold: 1e3, suffix: "K" },
-  ];
-
-  for (const { threshold, suffix } of units) {
-    if (abs >= threshold) {
-      const scaled = num / threshold;
-      const decimals = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
-      return `${Number(scaled.toFixed(decimals))}${suffix}`;
-    }
-  }
-  return Math.round(num).toLocaleString();
-}
+import { formatCompact } from "../utils/formatters";
 
 export function DrydockModal({
   roundSummary,
   meta,
   onUpgradeShip,
   onBuyPerm,
+  onBuyWeaponUpgrade,
   onBuyQuantumTech,
   onSelectHull,
   onPrestige,
   onNextRound,
 }) {
-  const [tab, setTab] = useState("GEMS");
+  const [tab, setTab] = useState("WEAPONS");
 
   const shipCost = getShipLevelUpCost(meta.shipLevel);
   const canUpgradeShip = meta.gems >= shipCost;
@@ -57,7 +39,7 @@ export function DrydockModal({
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="font-mono text-[10px] font-bold tracking-[0.25em] text-cyan-400">
-              SECTOR DRYWALL &amp; REFIT
+              SECTOR DRYDOCK &amp; REFIT
             </div>
             <h2 className="font-display text-xl font-black tracking-wide text-white">
               ROUND {roundSummary.round} CLEARED
@@ -69,13 +51,23 @@ export function DrydockModal({
               +{formatCompact(roundSummary.gemsEarned)} GEMS
             </div>
             <div className="text-[10px] text-slate-400">
-              BANK: {formatCompact(meta.gems)} GEMS
+              {formatCompact(meta.gems)} GEMS • {formatCompact(coresBank)} CORES
             </div>
           </div>
         </div>
 
-        {/* Shop Tab Switcher */}
-        <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-[11px] font-bold">
+        {/* 3-Tab Switcher: ARMORY | CHASSIS | CORE LAB */}
+        <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-[10px] font-bold">
+          <button
+            onClick={() => setTab("WEAPONS")}
+            className={`rounded-lg py-1.5 tracking-wider transition ${
+              tab === "WEAPONS"
+                ? "bg-amber-500/25 text-amber-200 shadow-inner"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            ARMORY
+          </button>
           <button
             onClick={() => setTab("GEMS")}
             className={`rounded-lg py-1.5 tracking-wider transition ${
@@ -84,13 +76,13 @@ export function DrydockModal({
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
-            GEM DRYDOCK ({formatCompact(meta.gems)})
+            CHASSIS ({formatCompact(meta.gems)})
           </button>
           <button
             onClick={() => setTab("CORES")}
             className={`rounded-lg py-1.5 tracking-wider transition ${
               tab === "CORES"
-                ? "bg-amber-500/25 text-amber-300 shadow-inner"
+                ? "bg-cyan-500/25 text-cyan-300 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
@@ -99,8 +91,63 @@ export function DrydockModal({
         </div>
 
         {/* Scrollable Tab Body */}
-        <div className="mt-3 flex-1 space-y-3 overflow-y-auto pr-0.5 font-mono">
-          {tab === "GEMS" ? (
+        <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-0.5 font-mono">
+          {tab === "WEAPONS" ? (
+            <>
+              <div className="text-[10px] font-bold tracking-widest text-amber-300/90">
+                PERMANENT HEAVY WEAPONS (GEMS + CORES)
+              </div>
+              {Object.values(WEAPON_ARMORY).map((spec) => {
+                const rank = meta.weaponLevels?.[spec.id] || 0;
+                const maxed = rank >= spec.maxRank;
+                const cost = getWeaponUpgradeCost(spec.id, rank);
+                const canAfford =
+                  !maxed && meta.gems >= cost.gems && coresBank >= cost.cores;
+
+                return (
+                  <div
+                    key={spec.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                        <span className="truncate">{spec.name}</span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-amber-300">
+                          {maxed ? "MAX" : `LV ${rank}/${spec.maxRank}`}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-slate-400">
+                        {spec.desc}
+                      </div>
+                    </div>
+
+                    <button
+                      disabled={maxed || !canAfford}
+                      onClick={() => onBuyWeaponUpgrade?.(spec.id)}
+                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-right text-[10px] font-bold leading-tight transition ${
+                        maxed
+                          ? "bg-cyan-950 text-cyan-300"
+                          : canAfford
+                          ? "bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-[0.98]"
+                          : "bg-slate-800 text-slate-500"
+                      }`}
+                    >
+                      {maxed ? (
+                        "INSTALLED"
+                      ) : (
+                        <>
+                          <div>{formatCompact(cost.gems)} GEMS</div>
+                          {cost.cores > 0 && (
+                            <div>+ {formatCompact(cost.cores)} CORES</div>
+                          )}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
+            </>
+          ) : tab === "GEMS" ? (
             <>
               {/* Ship Chassis Level Up */}
               <div className="flex items-center justify-between gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-950/80 p-3">
