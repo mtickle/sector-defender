@@ -57,11 +57,11 @@ export function launchSeekerSalvo(sim) {
   const lvl = sim.upgrades.missiles;
   if (lvl <= 0) return;
 
-  // Inside launchSeekerSalvo(sim):
   const inset = 16;
   const visibleTargets = sim.entities.filter(
     (e) =>
       !e.dead &&
+      e.kind !== "SUPPLY_POD" &&
       e.x >= inset &&
       e.x <= sim.width - inset &&
       e.y >= inset &&
@@ -99,24 +99,27 @@ export function launchSeekerSalvo(sim) {
   for (let i = 0; i < salvoCount; i++) {
     const target = ranked[i % ranked.length];
     const side = i % 2 === 0 ? -1 : 1;
-    const launchAngle = sim.turretAngle + side * (0.65 + i * 0.18);
-    const speed = 180;
+    const launchAngle = sim.turretAngle + side * (0.85 + i * 0.22);
+    const cruiseSpeed = 128 + lvl * 8;
     const missileDamage = Math.round(
-      (55 + lvl * 26 + sim.upgrades.damage * 7) * damageMult
+      (65 + lvl * 30 + sim.upgrades.damage * 8) * damageMult
     );
 
     sim.missiles.push({
       id: sim.nextId++,
       x: cx + Math.cos(launchAngle) * 18,
       y: cy + Math.sin(launchAngle) * 18,
-      vx: Math.cos(launchAngle) * speed,
-      vy: Math.sin(launchAngle) * speed,
-      maxSpeed: 410 + lvl * 25,
-      turnRate: 6.5 + lvl * 0.8,
+      vx: Math.cos(launchAngle) * cruiseSpeed,
+      vy: Math.sin(launchAngle) * cruiseSpeed,
+      cruiseSpeed,
+      boostSpeed: 375 + lvl * 24,
+      turnRate: 4.4 + lvl * 0.55,
+      boosting: false,
+      age: 0,
       damage: missileDamage,
-      splashRadius: 58 + lvl * 8,
+      splashRadius: 62 + lvl * 8,
       targetId: target.id,
-      life: 3.4,
+      life: 4.6,
       trailTimer: 0,
       dead: false,
     });
@@ -178,7 +181,6 @@ export function triggerTeslaArc(sim, onKillEntity) {
   const cx = sim.width / 2;
   const cy = sim.height / 2;
   const techRank = sim.meta?.quantumTech?.teslaChain || 0;
-  // Inside triggerTeslaArc(sim, onKillEntity):
   const inset = 16;
   const maxArenaRange = Math.min(sim.width, sim.height) * 0.36;
   const range = Math.min(maxArenaRange, 95 + lvl * 16 + techRank * 18);
@@ -188,6 +190,7 @@ export function triggerTeslaArc(sim, onKillEntity) {
       (e) =>
         !e.dead &&
         e.kind !== "SALVAGE" &&
+        e.kind !== "SUPPLY_POD" &&
         e.x >= inset &&
         e.x <= sim.width - inset &&
         e.y >= inset &&
@@ -208,7 +211,7 @@ export function triggerTeslaArc(sim, onKillEntity) {
     const target = candidates[i].ent;
     if (target.dead) continue;
 
-    const arcDmg = Math.round((28 + lvl * 18) * damageMult);
+    const arcDmg = Math.round((32 + lvl * 20) * damageMult);
     target.hp -= arcDmg;
     target.flash = 1;
     target.vx *= 0.82;
@@ -255,7 +258,7 @@ export function detonateEmpPulse(sim, onKillEntity) {
   }
 
   for (const ent of sim.entities) {
-    if (ent.dead) continue;
+    if (ent.dead || ent.kind === "SUPPLY_POD") continue;
     const dx = ent.x - cx;
     const dy = ent.y - cy;
     const dist = Math.hypot(dx, dy);
@@ -292,20 +295,25 @@ export function updateOrdnanceGuidance(sim, dt) {
     }
   }
 
-  // Move & guide Heat-Seeking Missiles
+  // Two-Stage Cruise -> Terminal Booster Heat-Seeking Missiles
+  const terminalRange = Math.min(sim.width, sim.height) * 0.24;
+
   for (const m of sim.missiles) {
     if (m.dead) continue;
     m.life -= dt;
+    m.age = (m.age || 0) + dt;
     if (m.life <= 0) {
       m.dead = true;
       continue;
     }
 
-    let target = sim.entities.find((e) => !e.dead && e.id === m.targetId);
+    let target = sim.entities.find(
+      (e) => !e.dead && e.kind !== "SUPPLY_POD" && e.id === m.targetId
+    );
     if (!target) {
       let bestDist = Infinity;
       for (const e of sim.entities) {
-        if (e.dead) continue;
+        if (e.dead || e.kind === "SUPPLY_POD") continue;
         const d = Math.hypot(e.x - m.x, e.y - m.y);
         if (d < bestDist) {
           bestDist = d;
@@ -316,9 +324,12 @@ export function updateOrdnanceGuidance(sim, dt) {
     }
 
     let currentAngle = Math.atan2(m.vy, m.vx);
+    let distToTarget = Infinity;
+
     if (target) {
-      const dist = Math.hypot(target.x - m.x, target.y - m.y);
-      const leadTime = Math.min(0.6, dist / m.maxSpeed);
+      distToTarget = Math.hypot(target.x - m.x, target.y - m.y);
+      const effectiveSpeed = m.boosting ? m.boostSpeed : m.cruiseSpeed;
+      const leadTime = Math.min(0.65, distToTarget / effectiveSpeed);
       const aimX = target.x + target.vx * leadTime;
       const aimY = target.y + target.vy * leadTime;
       const desiredAngle = Math.atan2(aimY - m.y, aimX - m.x);
@@ -326,26 +337,42 @@ export function updateOrdnanceGuidance(sim, dt) {
       let angleDiff = desiredAngle - currentAngle;
       while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
       while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-      const maxTurn = m.turnRate * dt;
+
+      const activeTurnRate = m.boosting ? m.turnRate * 2.15 : m.turnRate;
+      const maxTurn = activeTurnRate * dt;
       currentAngle +=
         Math.abs(angleDiff) <= maxTurn
           ? angleDiff
           : Math.sign(angleDiff) * maxTurn;
+
+      // Ignite solid-rocket terminal booster once lined up or inside terminal range
+      if (
+        !m.boosting &&
+        m.age >= 0.45 &&
+        (distToTarget <= terminalRange || Math.abs(angleDiff) < 0.28)
+      ) {
+        m.boosting = true;
+        sim._spawnParticles(m.x, m.y, "#fde047", 5);
+      }
     }
 
-    const currentSpeed = Math.min(
-      m.maxSpeed,
-      Math.hypot(m.vx, m.vy) + 320 * dt
-    );
-    m.vx = Math.cos(currentAngle) * currentSpeed;
-    m.vy = Math.sin(currentAngle) * currentSpeed;
+    const prevSpeed = Math.hypot(m.vx, m.vy);
+    const desiredSpeed = m.boosting ? m.boostSpeed : m.cruiseSpeed;
+    const accel = m.boosting ? 780 : 180;
+    const nextSpeed =
+      prevSpeed < desiredSpeed
+        ? Math.min(desiredSpeed, prevSpeed + accel * dt)
+        : Math.max(desiredSpeed, prevSpeed - accel * dt);
+
+    m.vx = Math.cos(currentAngle) * nextSpeed;
+    m.vy = Math.sin(currentAngle) * nextSpeed;
     m.x += m.vx * dt;
     m.y += m.vy * dt;
 
     m.trailTimer -= dt;
     if (m.trailTimer <= 0) {
-      m.trailTimer = 0.03;
-      sim._spawnParticles(m.x, m.y, "#f59e0b", 1);
+      m.trailTimer = m.boosting ? 0.018 : 0.045;
+      sim._spawnParticles(m.x, m.y, m.boosting ? "#fb923c" : "#fcd34d", 1);
     }
   }
 
@@ -410,7 +437,6 @@ export function updateOrdnanceGuidance(sim, dt) {
       sim._spawnParticles(pm.x, pm.y, "#38bdf8", 1);
     }
 
-    // Mid-air plasma bolt intercept
     if (Math.hypot(targetBolt.x - pm.x, targetBolt.y - pm.y) <= 14) {
       pm.dead = true;
       targetBolt.dead = true;

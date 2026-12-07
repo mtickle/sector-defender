@@ -16,6 +16,7 @@ import {
 } from "./WeaponSystems";
 import { updateWaveSpawning, updateEntitiesAndBolts } from "./WaveDirector";
 import { resolveProjectileCollisions, killEntity } from "./CombatResolver";
+import { formatCompact } from "../utils/formatters";
 
 export class SectorSimulation {
   constructor(audio, meta = loadMeta()) {
@@ -35,8 +36,8 @@ export class SectorSimulation {
   }
 
   setBounds(width, height) {
-    this.width = Math.max(320, width);
-    this.height = Math.max(320, height);
+    this.width = Math.max(280, width);
+    this.height = Math.max(280, height);
   }
 
   getDifficulty() {
@@ -56,10 +57,95 @@ export class SectorSimulation {
     return { ...this.lifetimeKillsByKind };
   }
 
+  syncPermanentWeapons(meta = this.meta) {
+    this.meta = meta;
+    const hull =
+      HULL_PROFILES[meta?.selectedHull || "VANGUARD"] || HULL_PROFILES.VANGUARD;
+    const permWeapons = meta?.weaponLevels || {};
+    this.hullProfile = hull;
+
+    if (!this.upgrades) return;
+    this.upgrades.multiGun = Math.min(
+      BASE_MAX_LEVELS.multiGun ?? 3,
+      (permWeapons.multiGun || 0) + (hull.bonuses.multiGun || 0)
+    );
+    this.upgrades.missiles = Math.min(
+      BASE_MAX_LEVELS.missiles ?? 5,
+      (permWeapons.missiles || 0) + (hull.bonuses.missiles || 0)
+    );
+    this.upgrades.tesla = Math.min(
+      BASE_MAX_LEVELS.tesla ?? 5,
+      (permWeapons.tesla || 0) + (hull.bonuses.tesla || 0)
+    );
+    this.upgrades.patriot = Math.min(
+      BASE_MAX_LEVELS.patriot ?? 5,
+      (permWeapons.patriot || 0) + (hull.bonuses.patriot || 0)
+    );
+  }
+
+  collectSupplyPodAt(x, y) {
+    if (this.gameOver || this.roundComplete) return false;
+    for (const ent of this.entities) {
+      if (ent.dead || ent.kind !== "SUPPLY_POD") continue;
+      const tapRadius = ent.radius + 22;
+      if (Math.hypot(ent.x - x, ent.y - y) <= tapRadius) {
+        ent.dead = true;
+        this.audio?.playUpgrade();
+        this.shockwaves.push({
+          x: ent.x,
+          y: ent.y,
+          radius: 8,
+          maxRadius: 72,
+          alpha: 0.95,
+          color: ent.color,
+        });
+        this._spawnParticles(ent.x, ent.y, ent.color, 20);
+
+        if (this.lifetimeKillsByKind) {
+          this.lifetimeKillsByKind.SUPPLY_POD =
+            (this.lifetimeKillsByKind.SUPPLY_POD || 0) + 1;
+        }
+
+        if (ent.rewardType === "GEMS") {
+          if (this.meta) {
+            this.meta.gems = (this.meta.gems || 0) + ent.rewardAmount;
+          }
+          this._spawnFloatingText(
+            ent.x,
+            ent.y - 8,
+            `+${formatCompact(ent.rewardAmount)} GEMS!`,
+            "#e879f9"
+          );
+        } else {
+          this.credits += ent.rewardAmount;
+          this.runCreditsEarned += ent.rewardAmount;
+          this.stats.creditsEarned += ent.rewardAmount;
+          this._spawnFloatingText(
+            ent.x,
+            ent.y - 8,
+            `+${formatCompact(ent.rewardAmount)} CR!`,
+            "#34d399"
+          );
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
   startRound(roundNumber = 1, meta = this.meta, preserveLoadout = true) {
     this.meta = meta;
     this.round = roundNumber;
-    this.isBossRound = roundNumber % 5 === 0;
+
+    // Every 5th level is a 10-second Red Alert Credit-Only Meteor Shower
+    this.isBonusMeteorRound = roundNumber % 5 === 0;
+    this.bonusDuration = 10.0;
+    this.bonusTimer = this.isBonusMeteorRound ? this.bonusDuration : 0;
+    this.bonusBannerTimer = this.isBonusMeteorRound ? 2.4 : 0;
+
+    // Boss Dreadnoughts appear on rounds 3, 8, 13... (or non-bonus milestones)
+    this.isBossRound =
+      !this.isBonusMeteorRound && roundNumber >= 3 && roundNumber % 5 === 3;
     this.bossSpawned = false;
     this.bossDefeated = false;
 
@@ -71,7 +157,9 @@ export class SectorSimulation {
         (roundNumber - 1) * 8 +
         Math.floor(Math.pow(roundNumber - 1, 1.4) * 4);
 
-    this.roundKillTarget = Math.round(baseTarget * quotaScale);
+    this.roundKillTarget = this.isBonusMeteorRound
+      ? 0
+      : Math.round(baseTarget * quotaScale);
     this.roundKills = 0;
     this.roundComplete = false;
     this.spawningHalted = false;
@@ -84,7 +172,13 @@ export class SectorSimulation {
     const perm = meta?.permanentUpgrades || {};
 
     this.hullProfile = hull;
-    this.mutator = rollRoundMutator(roundNumber);
+    this.mutator = this.isBonusMeteorRound
+      ? {
+          id: "RED_ALERT_BONUS",
+          name: "RED ALERT • METEOR SHOWER",
+          desc: "10s non-lethal meteor storm for bonus Credits!",
+        }
+      : rollRoundMutator(roundNumber);
 
     if (!preserveLoadout || !this.upgrades) {
       this.score = 0;
@@ -95,16 +189,15 @@ export class SectorSimulation {
         damage: Math.floor((shipLvl - 1) / 2),
         turnSpeed: Math.floor((shipLvl - 1) / 3),
         shield: 0,
-        multiGun: hull.bonuses.multiGun,
-        missiles: hull.bonuses.missiles,
-        tesla: hull.bonuses.tesla,
-        patriot: hull.bonuses.patriot || 0,
+        multiGun: 0,
+        missiles: 0,
+        tesla: 0,
+        patriot: 0,
       };
+      this.syncPermanentWeapons(meta);
       this.shield = this.getMaxShield();
     } else {
-      if (typeof this.upgrades.patriot !== "number") {
-        this.upgrades.patriot = hull.bonuses.patriot || 0;
-      }
+      this.syncPermanentWeapons(meta);
       const repair = this.gameOver
         ? this.getMaxShield()
         : Math.round(this.getMaxShield() * 0.35);
@@ -114,20 +207,23 @@ export class SectorSimulation {
       );
     }
 
+    this.supplyPodsSpawned = 0;
+    this.supplyPodTimer = 4.5 + Math.random() * 5.5;
+
     this.combo = 1.0;
     this.comboTimer = 0;
-    this.spawnTimer = 0.5;
+    this.spawnTimer = this.isBonusMeteorRound ? 0.25 : 0.5;
     this.turretAngle = -Math.PI / 2;
     this.barrelToggle = 1;
     this.fireCooldown = 0;
-    this.missileCooldown = 1.2;
+    this.missileCooldown = 1.1;
     this.teslaCooldown = 1.0;
     this.patriotCooldown = 0.6;
     this.empCooldown = 0;
     this.empMaxCooldown = 14;
     this.hitFlash = 0;
     this.hitAngle = 0;
-    this.screenShake = 0;
+    this.screenShake = this.isBonusMeteorRound ? 8 : 0;
     this.gameOver = false;
     this.destroyTimer = 0;
 
@@ -149,6 +245,10 @@ export class SectorSimulation {
       creditsEarned: 0,
       killsByKind: createEmptyKillLedger(),
     };
+
+    if (this.isBonusMeteorRound) {
+      this.audio?.playEmp();
+    }
   }
 
   getFireRate() {
@@ -160,7 +260,7 @@ export class SectorSimulation {
   getDamage() {
     const lvl = this.upgrades.damage;
     const { damageMult } = getPrestigeMultipliers(this.meta?.quantumCores || 0);
-    const raw = 24 + lvl * 11 + Math.pow(lvl, 1.35) * 2.2;
+    const raw = 18 + lvl * 10 + Math.pow(lvl, 1.32) * 2.0;
     return Math.round(raw * damageMult);
   }
 
@@ -210,26 +310,27 @@ export class SectorSimulation {
 
   getUpgradeCost(key) {
     const base = {
-      fireRate: 60,
-      damage: 65,
-      turnSpeed: 50,
-      shield: 55,
-      multiGun: 180,
-      missiles: 160,
-      tesla: 150,
-      patriot: 170,
+      fireRate: 65,
+      damage: 70,
+      turnSpeed: 55,
+      shield: 60,
     }[key];
-    const mult =
+    if (!base) return Infinity;
+    const lvl = this.upgrades[key] || 0;
+    return Math.round(base * Math.pow(1.54, lvl));
+  }
+
+  buyUpgrade(key, silent = false) {
+    // Only the 4 tactical chassis stats are bought with in-run Credits
+    if (
       key === "multiGun" ||
       key === "missiles" ||
       key === "tesla" ||
       key === "patriot"
-        ? 1.85
-        : 1.44;
-    const lvl = this.upgrades[key] || 0;
-    return Math.round(base * Math.pow(mult, lvl));
-  }
-  buyUpgrade(key, silent = false) {
+    ) {
+      return false;
+    }
+
     if (
       this.gameOver ||
       this.roundComplete ||
@@ -246,15 +347,6 @@ export class SectorSimulation {
 
     if (key === "shield") {
       this.shield = Math.min(this.getMaxShield(), this.shield + 45);
-    }
-    if (key === "missiles" && this.upgrades.missiles === 1) {
-      this.missileCooldown = 0.2;
-    }
-    if (key === "tesla" && this.upgrades.tesla === 1) {
-      this.teslaCooldown = 0.2;
-    }
-    if (key === "patriot" && this.upgrades.patriot === 1) {
-      this.patriotCooldown = 0.15;
     }
 
     if (!silent) {
@@ -299,6 +391,9 @@ export class SectorSimulation {
 
     if (this.fireCooldown > 0) this.fireCooldown -= clampedDt;
     if (this.empCooldown > 0) this.empCooldown -= clampedDt;
+    if (this.bonusBannerTimer > 0) {
+      this.bonusBannerTimer = Math.max(0, this.bonusBannerTimer - clampedDt);
+    }
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - clampedDt * 2.5);
     }
@@ -318,21 +413,12 @@ export class SectorSimulation {
       return;
     }
 
-    // Auto-Quartermaster Quantum Tech
+    // Auto-Quartermaster Quantum Tech (buys the 4 tactical Credit upgrades)
     if (
       (this.meta?.quantumTech?.autoUpgrader || 0) > 0 &&
       this.meta?.autoBuyEnabled !== false
     ) {
-      const priorityKeys = [
-        "multiGun",
-        "missiles",
-        "patriot",
-        "tesla",
-        "damage",
-        "fireRate",
-        "shield",
-        "turnSpeed",
-      ];
+      const priorityKeys = ["damage", "fireRate", "shield", "turnSpeed"];
       for (const key of priorityKeys) {
         if (!this.isMaxed(key) && this.credits >= this.getUpgradeCost(key)) {
           this.buyUpgrade(key, true);
@@ -347,6 +433,7 @@ export class SectorSimulation {
       const hasVisibleTargets = this.entities.some(
         (e) =>
           !e.dead &&
+          e.kind !== "SUPPLY_POD" &&
           e.x >= 0 &&
           e.x <= this.width &&
           e.y >= 0 &&
@@ -359,8 +446,8 @@ export class SectorSimulation {
           this.meta?.quantumTech?.auxMissiles || 0
         );
         this.missileCooldown = Math.max(
-          0.65,
-          (3.1 - this.upgrades.missiles * 0.35) * cooldownMult
+          0.75,
+          (3.2 - this.upgrades.missiles * 0.34) * cooldownMult
         );
       }
     }
@@ -398,7 +485,16 @@ export class SectorSimulation {
     this.enemyBolts = this.enemyBolts.filter((eb) => !eb.dead);
     this.entities = this.entities.filter((e) => !e.dead);
 
-    // Clean-Field Victory Check with Mop-Up Failsafe
+    // Bonus Meteor Shower completion check (ends cleanly after 10s)
+    if (this.isBonusMeteorRound) {
+      if (this.bonusTimer <= 0 && !this.roundComplete && !this.gameOver) {
+        this.entities = [];
+        this._completeRound();
+      }
+      return;
+    }
+
+    // Standard Wave Clean-Field Victory Check with Mop-Up Failsafe
     const bossClearedOk = !this.isBossRound || this.bossDefeated;
     if (
       this.roundKills >= this.roundKillTarget &&
@@ -453,7 +549,9 @@ export class SectorSimulation {
     if (this.onRoundComplete) {
       this.onRoundComplete({
         round: this.round,
-        kills: Math.floor(this.roundKills),
+        kills: this.isBonusMeteorRound
+          ? this.stats.kills
+          : Math.floor(this.roundKills),
         target: this.roundKillTarget,
         score: this.score,
         gemsEarned,
@@ -463,7 +561,7 @@ export class SectorSimulation {
   }
 
   _damageShip(amount, angle) {
-    if (this.gameOver || this.roundComplete) return;
+    if (this.gameOver || this.roundComplete || this.isBonusMeteorRound) return;
     this.shield = Math.max(0, this.shield - amount);
     this.hitFlash = 1;
     this.hitAngle = angle;
@@ -557,6 +655,7 @@ export class SectorSimulation {
     const visibleThreats = this.entities.filter(
       (e) =>
         !e.dead &&
+        e.kind !== "SUPPLY_POD" &&
         e.x >= inset &&
         e.x <= this.width - inset &&
         e.y >= inset &&
@@ -606,10 +705,20 @@ export class SectorSimulation {
   }
 
   getHudState() {
-    const roundPct = Math.min(
-      100,
-      Math.round((this.roundKills / Math.max(1, this.roundKillTarget)) * 100)
-    );
+    const roundPct = this.isBonusMeteorRound
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round((this.bonusTimer / this.bonusDuration) * 100)
+          )
+        )
+      : Math.min(
+          100,
+          Math.round(
+            (this.roundKills / Math.max(1, this.roundKillTarget)) * 100
+          )
+        );
     const gunLabels = ["ALT-1", "TWIN-2", "QUAD-4", "PENTA-5"];
     const patriotSalvo = this.getPatriotSalvoSize();
     const totalPods =
@@ -625,7 +734,11 @@ export class SectorSimulation {
       shield: Math.round(this.shield),
       maxShield: this.getMaxShield(),
       round: this.round,
-      roundKills: Math.min(this.roundKillTarget, Math.floor(this.roundKills)),
+      isBonusMeteorRound: this.isBonusMeteorRound,
+      bonusTimer: Math.max(0, +this.bonusTimer.toFixed(1)),
+      roundKills: this.isBonusMeteorRound
+        ? this.stats.kills
+        : Math.min(this.roundKillTarget, Math.floor(this.roundKills)),
       roundKillTarget: this.roundKillTarget,
       roundPct,
       mutator: this.mutator,
@@ -668,28 +781,24 @@ export class SectorSimulation {
           level: this.upgrades.multiGun,
           maxLevel: this.getMaxLevel("multiGun"),
           maxed: this.isMaxed("multiGun"),
-          cost: this.getUpgradeCost("multiGun"),
           stat: gunLabels[this.upgrades.multiGun],
         },
         missiles: {
           level: this.upgrades.missiles,
           maxLevel: this.getMaxLevel("missiles"),
           maxed: this.isMaxed("missiles"),
-          cost: this.getUpgradeCost("missiles"),
           stat: this.upgrades.missiles === 0 ? "OFFLINE" : `${totalPods} PODS`,
         },
         tesla: {
           level: this.upgrades.tesla,
           maxLevel: this.getMaxLevel("tesla"),
           maxed: this.isMaxed("tesla"),
-          cost: this.getUpgradeCost("tesla"),
           stat: this.upgrades.tesla === 0 ? "OFFLINE" : `${teslaTargets}x ARC`,
         },
         patriot: {
           level: this.upgrades.patriot || 0,
           maxLevel: this.getMaxLevel("patriot"),
           maxed: this.isMaxed("patriot"),
-          cost: this.getUpgradeCost("patriot"),
           stat:
             (this.upgrades.patriot || 0) === 0
               ? "OFFLINE"

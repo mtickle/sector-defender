@@ -78,10 +78,18 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
 
   const handlePointerDown = (e) => {
     const rect = canvasRef.current.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    // Prioritize tapping drifting Gem/Credit Supply Pods before manual turret aim
+    if (simRef.current?.collectSupplyPodAt(x, y)) {
+      return;
+    }
+
     pointerRef.current = {
       active: true,
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
+      x,
+      y,
     };
   };
 
@@ -116,15 +124,22 @@ function renderArena(ctx, sim, lockedTargetId) {
   const scale = Math.max(0.6, Math.min(1.0, Math.min(w, h) / 640));
   const maxR = Math.min(w, h) * 0.47;
   const nowSec = performance.now() * 0.001;
+  const isRedAlert = Boolean(sim.isBonusMeteorRound);
 
   ctx.save();
   ctx.clearRect(0, 0, w, h);
 
-  // Subtle radial backdrop glow
+  // Subtle radial backdrop glow (switches to deep crimson during Red Alert Meteor Shower)
   const bgGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, maxR * 1.15);
-  bgGrad.addColorStop(0, "rgba(14, 116, 144, 0.12)");
-  bgGrad.addColorStop(0.65, "rgba(2, 6, 23, 0.92)");
-  bgGrad.addColorStop(1, "rgba(2, 6, 23, 1)");
+  if (isRedAlert) {
+    bgGrad.addColorStop(0, "rgba(185, 28, 28, 0.28)");
+    bgGrad.addColorStop(0.65, "rgba(42, 6, 12, 0.94)");
+    bgGrad.addColorStop(1, "rgba(24, 3, 7, 1)");
+  } else {
+    bgGrad.addColorStop(0, "rgba(14, 116, 144, 0.12)");
+    bgGrad.addColorStop(0.65, "rgba(2, 6, 23, 0.92)");
+    bgGrad.addColorStop(1, "rgba(2, 6, 23, 1)");
+  }
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, w, h);
 
@@ -138,13 +153,17 @@ function renderArena(ctx, sim, lockedTargetId) {
   // Twinkling starfield dust
   for (const s of STARFIELD) {
     const twinkle = 0.7 + 0.3 * Math.sin(nowSec * 2.2 + s.nx * 19);
-    ctx.fillStyle = `rgba(186, 230, 253, ${s.alpha * twinkle})`;
+    ctx.fillStyle = isRedAlert
+      ? `rgba(254, 202, 202, ${s.alpha * twinkle})`
+      : `rgba(186, 230, 253, ${s.alpha * twinkle})`;
     ctx.fillRect(s.nx * w, s.ny * h, s.size, s.size);
   }
 
-  // Radar rings & crosshairs
-  ctx.strokeStyle = "rgba(34, 211, 238, 0.11)";
-  ctx.lineWidth = 1;
+  // Radar rings & crosshairs (Red Alert turns rings crimson)
+  ctx.strokeStyle = isRedAlert
+    ? "rgba(248, 113, 113, 0.34)"
+    : "rgba(34, 211, 238, 0.11)";
+  ctx.lineWidth = isRedAlert ? 1.25 : 1;
   for (let i = 1; i <= 4; i++) {
     ctx.beginPath();
     ctx.arc(cx, cy, (maxR * i) / 4, 0, Math.PI * 2);
@@ -158,14 +177,19 @@ function renderArena(ctx, sim, lockedTargetId) {
   ctx.lineTo(w, cy);
   ctx.stroke();
 
-  // Ambient rotating radar sweep beam
-  const sweepAngle = (nowSec * 1.15) % (Math.PI * 2);
+  // Single rotating ambient radar sweep beam
+  const sweepAngle = (nowSec * (isRedAlert ? 1.85 : 1.15)) % (Math.PI * 2);
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(sweepAngle);
   const sweepGrad = ctx.createLinearGradient(0, 0, maxR, 0);
-  sweepGrad.addColorStop(0, "rgba(34, 211, 238, 0.14)");
-  sweepGrad.addColorStop(1, "rgba(34, 211, 238, 0.02)");
+  if (isRedAlert) {
+    sweepGrad.addColorStop(0, "rgba(248, 113, 113, 0.22)");
+    sweepGrad.addColorStop(1, "rgba(248, 113, 113, 0.03)");
+  } else {
+    sweepGrad.addColorStop(0, "rgba(34, 211, 238, 0.14)");
+    sweepGrad.addColorStop(1, "rgba(34, 211, 238, 0.02)");
+  }
   ctx.fillStyle = sweepGrad;
   ctx.beginPath();
   ctx.moveTo(0, 0);
@@ -173,24 +197,6 @@ function renderArena(ctx, sim, lockedTargetId) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
-
-  // Turret scanner cone
-  // const coneGrad = ctx.createRadialGradient(
-  //   cx,
-  //   cy,
-  //   8 * scale,
-  //   cx,
-  //   cy,
-  //   maxR * 0.78
-  // );
-  // coneGrad.addColorStop(0, "rgba(56, 189, 248, 0.2)");
-  // coneGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
-  // ctx.fillStyle = coneGrad;
-  // ctx.beginPath();
-  // ctx.moveTo(cx, cy);
-  // ctx.arc(cx, cy, maxR * 0.78, sim.turretAngle - 0.2, sim.turretAngle + 0.2);
-  // ctx.closePath();
-  // ctx.fill();
 
   // Shockwaves
   for (const sw of sim.shockwaves) {
@@ -232,26 +238,47 @@ function renderArena(ctx, sim, lockedTargetId) {
     ctx.restore();
   }
 
-  // Heat-seeking missiles + exhaust flare
+  // Two-stage Heat-seeking missiles (cruise vs terminal booster flare)
   for (const m of sim.missiles) {
     const ang = Math.atan2(m.vy, m.vx);
     ctx.save();
     ctx.translate(m.x, m.y);
     ctx.rotate(ang);
-    ctx.fillStyle = "rgba(251, 146, 60, 0.55)";
-    ctx.beginPath();
-    ctx.moveTo(-4 * scale, 0);
-    ctx.lineTo(-10 * scale, -2.2 * scale);
-    ctx.lineTo(-10 * scale, 2.2 * scale);
-    ctx.closePath();
-    ctx.fill();
 
-    ctx.fillStyle = "#fbbf24";
+    if (m.boosting) {
+      // Intense terminal-stage solid booster plume
+      ctx.fillStyle = "rgba(249, 115, 22, 0.85)";
+      ctx.beginPath();
+      ctx.moveTo(-4 * scale, 0);
+      ctx.lineTo(-15 * scale, -3.4 * scale);
+      ctx.lineTo(-15 * scale, 3.4 * scale);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.moveTo(-4 * scale, 0);
+      ctx.lineTo(-9 * scale, -1.5 * scale);
+      ctx.lineTo(-9 * scale, 1.5 * scale);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Gentle midcourse cruise glow
+      ctx.fillStyle = "rgba(251, 191, 36, 0.45)";
+      ctx.beginPath();
+      ctx.moveTo(-4 * scale, 0);
+      ctx.lineTo(-8.5 * scale, -1.8 * scale);
+      ctx.lineTo(-8.5 * scale, 1.8 * scale);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = m.boosting ? "#ffffff" : "#fbbf24";
     ctx.beginPath();
-    ctx.moveTo(5.5 * scale, 0);
-    ctx.lineTo(-4 * scale, -2.4 * scale);
+    ctx.moveTo(5.8 * scale, 0);
+    ctx.lineTo(-4 * scale, -2.5 * scale);
     ctx.lineTo(-2.5 * scale, 0);
-    ctx.lineTo(-4 * scale, 2.4 * scale);
+    ctx.lineTo(-4 * scale, 2.5 * scale);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -290,16 +317,59 @@ function renderArena(ctx, sim, lockedTargetId) {
     ctx.fill();
   }
 
-  // Threats & Target-Lock Brackets
+  // Threats, Supply Pods & Target-Lock Brackets
   for (const ent of sim.entities) {
     ctx.save();
     ctx.translate(ent.x, ent.y);
+
+    // Tappable Drift Supply Pod (pulsing beacon + "TAP" tag)
+    if (ent.kind === "SUPPLY_POD") {
+      const pulse = 0.5 + 0.5 * Math.sin(nowSec * 6.5 + ent.id);
+      ctx.strokeStyle = ent.color;
+      ctx.globalAlpha = 0.35 + pulse * 0.45;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, ent.radius + (4 + pulse * 6) * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      ctx.rotate(ent.rot);
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = ent.color;
+      ctx.lineWidth = 2 * scale;
+      const r = ent.radius * 0.82;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r, 0);
+      ctx.lineTo(0, r);
+      ctx.lineTo(-r, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = ent.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = `800 ${Math.max(
+        8,
+        Math.round(9 * scale)
+      )}px ui-monospace, monospace`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = ent.color;
+      ctx.fillText("TAP", ent.x, ent.y - ent.radius - 6 * scale);
+      continue;
+    }
 
     // Tactical corner brackets on active AI target
     if (ent.id === lockedTargetId) {
       const r = ent.radius + 5 * scale;
       const bLen = 4.5 * scale;
-      ctx.strokeStyle = "rgba(103, 232, 249, 0.9)";
+      ctx.strokeStyle = isRedAlert
+        ? "rgba(254, 202, 202, 0.9)"
+        : "rgba(103, 232, 249, 0.9)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(-r, -r + bLen);
@@ -314,6 +384,15 @@ function renderArena(ctx, sim, lockedTargetId) {
       ctx.moveTo(-r + bLen, r);
       ctx.lineTo(-r, r);
       ctx.lineTo(-r, r - bLen);
+      ctx.stroke();
+    }
+
+    // Ablative armor halo on armored targets
+    if (ent.armored) {
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.45)";
+      ctx.lineWidth = 1.2 * scale;
+      ctx.beginPath();
+      ctx.arc(0, 0, ent.radius + 2.5 * scale, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -341,7 +420,6 @@ function renderArena(ctx, sim, lockedTargetId) {
       ent.kind === "COMET" ||
       ent.kind === "DART"
     ) {
-      // Thruster tail glow
       ctx.fillStyle = ent.color;
       ctx.globalAlpha = 0.35;
       ctx.beginPath();
@@ -434,6 +512,8 @@ function renderArena(ctx, sim, lockedTargetId) {
         ? "#f43f5e"
         : shieldRatio < 0.3
         ? "rgba(244, 63, 94, 0.7)"
+        : isRedAlert
+        ? "rgba(252, 165, 165, 0.65)"
         : "rgba(34, 211, 238, 0.5)";
     ctx.lineWidth = 2 * scale;
     ctx.beginPath();
@@ -450,10 +530,9 @@ function renderArena(ctx, sim, lockedTargetId) {
     ctx.translate(cx, cy);
     ctx.rotate(sim.turretAngle);
 
-    // Core glow
     ctx.fillStyle = "#0f172a";
-    ctx.strokeStyle = "#22d3ee";
-    ctx.shadowColor = "#22d3ee";
+    ctx.strokeStyle = isRedAlert ? "#fca5a5" : "#22d3ee";
+    ctx.shadowColor = isRedAlert ? "#ef4444" : "#22d3ee";
     ctx.shadowBlur = 8;
     ctx.lineWidth = 1.6 * scale;
     ctx.beginPath();
@@ -465,13 +544,46 @@ function renderArena(ctx, sim, lockedTargetId) {
     ctx.fill();
     ctx.stroke();
 
-    // Cockpit glint
     ctx.fillStyle = "#a5f3fc";
     ctx.beginPath();
     ctx.arc(2 * scale, 0, 1.8 * scale, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     ctx.shadowBlur = 0;
+  }
+
+  // Red Alert "METEOR SHOWER!" Warning Dialog Overlay
+  if (isRedAlert && sim.bonusBannerTimer > 0) {
+    const boxW = Math.min(w * 0.84, 290);
+    const boxH = 54 * scale;
+    ctx.save();
+    ctx.fillStyle = "rgba(69, 10, 10, 0.92)";
+    ctx.strokeStyle = "rgba(248, 113, 113, 0.9)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - boxW / 2, cy - 86 * scale, boxW, boxH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = `900 ${Math.max(
+      13,
+      Math.round(16 * scale)
+    )}px ui-monospace, monospace`;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fecaca";
+    ctx.fillText("⚠ METEOR SHOWER! ⚠", cx, cy - 62 * scale);
+
+    ctx.font = `700 ${Math.max(
+      9,
+      Math.round(10 * scale)
+    )}px ui-monospace, monospace`;
+    ctx.fillStyle = "#fca5a5";
+    ctx.fillText(
+      "RED ALERT • BONUS CREDITS • NO HULL DAMAGE",
+      cx,
+      cy - 44 * scale
+    );
+    ctx.restore();
   }
 
   // Floating popups

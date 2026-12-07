@@ -1,9 +1,4 @@
-const ARSENAL_UPGRADES = [
-  { key: "multiGun", title: "MULTI-GUN" },
-  { key: "missiles", title: "SEEKERS" },
-  { key: "tesla", title: "TESLA ARC" },
-  { key: "patriot", title: "PATRIOT" },
-];
+import { formatCompact } from "../utils/formatters";
 
 const CORE_UPGRADES = [
   { key: "fireRate", title: "FIRE RATE" },
@@ -12,27 +7,12 @@ const CORE_UPGRADES = [
   { key: "shield", title: "SHIELD CAP" },
 ];
 
-function formatCompact(value) {
-  const num = Number(value) || 0;
-  const abs = Math.abs(num);
-  if (abs < 10_000) return Math.round(num).toLocaleString();
-
-  const units = [
-    { threshold: 1e12, suffix: "T" },
-    { threshold: 1e9, suffix: "B" },
-    { threshold: 1e6, suffix: "M" },
-    { threshold: 1e3, suffix: "K" },
-  ];
-
-  for (const { threshold, suffix } of units) {
-    if (abs >= threshold) {
-      const scaled = num / threshold;
-      const decimals = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
-      return `${Number(scaled.toFixed(decimals))}${suffix}`;
-    }
-  }
-  return Math.round(num).toLocaleString();
-}
+const EQUIPPED_WEAPONS = [
+  { key: "multiGun", label: "GUN" },
+  { key: "missiles", label: "SEEK" },
+  { key: "patriot", label: "PAT" },
+  { key: "tesla", label: "ARC" },
+];
 
 function formatStatReadout(stat) {
   if (typeof stat !== "string") return stat;
@@ -46,21 +26,29 @@ export function UpgradeDock({ hud, onBuyUpgrade }) {
 
   return (
     <footer className="relative z-10 mx-auto w-full max-w-2xl space-y-1.5 px-2.5 pb-2.5">
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-        {ARSENAL_UPGRADES.map(({ key, title }) => (
-          <UpgradeCard
-            key={key}
-            title={title}
-            upgrade={hud.upgrades[key]}
-            credits={hud.credits}
-            disabled={isLocked}
-            accent="amber"
-            onBuy={() => onBuyUpgrade(key)}
-          />
-        ))}
+      {/* Compact Read-Only Equipped Heavy Weapons Strip */}
+      <div className="grid grid-cols-4 gap-1 font-mono text-[9px]">
+        {EQUIPPED_WEAPONS.map(({ key, label }) => {
+          const w = hud.upgrades?.[key];
+          const online = (w?.level || 0) > 0;
+          return (
+            <div
+              key={key}
+              className={`flex items-center justify-between rounded-lg border px-2 py-1 whitespace-nowrap ${
+                online
+                  ? "border-amber-500/35 bg-amber-950/35 text-amber-200"
+                  : "border-slate-800/80 bg-slate-950/75 text-slate-500"
+              }`}
+            >
+              <span className="font-bold">{label}</span>
+              <span className="truncate font-semibold">{w?.stat || "OFF"}</span>
+            </div>
+          );
+        })}
       </div>
 
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+      {/* 2x2 Tactical Credit Upgrade Grid */}
+      <div className="grid grid-cols-2 gap-1.5">
         {CORE_UPGRADES.map(({ key, title }) => (
           <UpgradeCard
             key={key}
@@ -68,7 +56,6 @@ export function UpgradeDock({ hud, onBuyUpgrade }) {
             upgrade={hud.upgrades[key]}
             credits={hud.credits}
             disabled={isLocked}
-            accent="emerald"
             onBuy={() => onBuyUpgrade(key)}
           />
         ))}
@@ -77,46 +64,37 @@ export function UpgradeDock({ hud, onBuyUpgrade }) {
   );
 }
 
-function UpgradeCard({ title, upgrade, credits, disabled, accent, onBuy }) {
+function UpgradeCard({ title, upgrade, credits, disabled, onBuy }) {
   if (!upgrade) return null;
   const canAfford = !upgrade.maxed && credits >= upgrade.cost && !disabled;
-
-  const activeStyles =
-    accent === "amber"
-      ? "border-amber-400/90 bg-amber-950/65 shadow-[0_0_18px_rgba(251,191,36,0.28)]"
-      : "border-emerald-400/80 bg-emerald-950/70 shadow-[0_0_18px_rgba(16,185,129,0.28)]";
-
-  const titleColor = accent === "amber" ? "text-amber-200" : "text-slate-200";
-  const badgeColor = accent === "amber" ? "text-amber-300" : "text-cyan-300";
-  const costColor = accent === "amber" ? "text-amber-300" : "text-emerald-300";
 
   return (
     <button
       disabled={upgrade.maxed || disabled}
       onClick={onBuy}
-      className={`flex flex-col justify-between rounded-xl border px-2.5 py-1.5 text-left font-mono transition active:scale-[0.98] ${
+      className={`flex flex-col justify-between rounded-xl border px-3 py-2 text-left font-mono transition active:scale-[0.98] ${
         upgrade.maxed
           ? "border-cyan-500/40 bg-cyan-950/40"
           : canAfford
-          ? activeStyles
+          ? "border-emerald-400/80 bg-emerald-950/70 shadow-[0_0_18px_rgba(16,185,129,0.28)]"
           : "border-slate-800/90 bg-slate-950/80 opacity-75"
       }`}
     >
       <div className="flex items-center justify-between gap-1 text-[10px] whitespace-nowrap">
-        <span className={`font-bold ${titleColor}`}>{title}</span>
-        <span
-          className={`shrink-0 rounded bg-slate-800 px-1 py-0.5 text-[9px] ${badgeColor}`}
-        >
+        <span className="font-bold text-slate-200">{title}</span>
+        <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-cyan-300">
           {upgrade.maxed ? "MAX" : `LV ${upgrade.level}/${upgrade.maxLevel}`}
         </span>
       </div>
-      <div className="mt-1 flex items-center justify-between gap-1 text-[11px] tabular-nums whitespace-nowrap">
+      <div className="mt-1 flex items-center justify-between gap-1 text-xs tabular-nums whitespace-nowrap">
         <span className="font-semibold text-sky-300">
           {formatStatReadout(upgrade.stat)}
         </span>
         {!upgrade.maxed && (
           <span
-            className={canAfford ? `font-bold ${costColor}` : "text-slate-400"}
+            className={
+              canAfford ? "font-bold text-emerald-300" : "text-slate-400"
+            }
           >
             {formatCompact(upgrade.cost)} CR
           </span>

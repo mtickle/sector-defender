@@ -40,7 +40,13 @@ export function TopTelemetryHud({
 
   return (
     <header className="relative z-10 mx-auto w-full max-w-2xl px-2.5 pt-2">
-      <div className="rounded-xl border border-cyan-500/25 bg-slate-950/85 px-2.5 py-2 backdrop-blur-md">
+      <div
+        className={`rounded-xl border px-2.5 py-2 backdrop-blur-md transition-colors ${
+          hud.isBonusMeteorRound
+            ? "border-rose-500/50 bg-rose-950/85"
+            : "border-cyan-500/25 bg-slate-950/85"
+        }`}
+      >
         {/* Row 1: 4 Spendable / Active Multipliers */}
         <div className="grid grid-cols-4 items-center gap-1 font-mono tabular-nums">
           <StatCell
@@ -108,10 +114,18 @@ export function TopTelemetryHud({
           <div className="flex items-center gap-1.5">
             <span
               className={`whitespace-nowrap font-bold ${
-                shieldPct < 30 ? "text-rose-400 animate-pulse" : "text-sky-300"
+                hud.isBonusMeteorRound
+                  ? "text-rose-200"
+                  : shieldPct < 30
+                  ? "text-rose-400 animate-pulse"
+                  : "text-sky-300"
               }`}
             >
-              SHD {formatCompact(hud.shield)}/{formatCompact(hud.maxShield)}
+              {hud.isBonusMeteorRound
+                ? "INVULNERABLE"
+                : `SHD ${formatCompact(hud.shield)}/${formatCompact(
+                    hud.maxShield
+                  )}`}
             </span>
 
             <button
@@ -136,16 +150,27 @@ export function TopTelemetryHud({
           </div>
         </div>
 
-        {/* Row 3: Dedicated Wave Progress Bar & Active Mutator */}
+        {/* Row 3: Dedicated Wave / Bonus Timer Bar & Active Mutator */}
         <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5 font-mono text-[10px] tabular-nums">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="shrink-0 font-bold text-cyan-200 whitespace-nowrap">
-              RND {hud.round} • {formatCompact(hud.roundKills)}/
-              {formatCompact(hud.roundKillTarget)}
+            <span
+              className={`shrink-0 font-bold whitespace-nowrap ${
+                hud.isBonusMeteorRound ? "text-rose-200" : "text-cyan-200"
+              }`}
+            >
+              {hud.isBonusMeteorRound
+                ? `BONUS ${hud.round} • ${hud.bonusTimer.toFixed(1)}s`
+                : `RND ${hud.round} • ${formatCompact(
+                    hud.roundKills
+                  )}/${formatCompact(hud.roundKillTarget)}`}
             </span>
             <div className="h-1.5 min-w-[40px] flex-1 overflow-hidden rounded-full bg-slate-800">
               <div
-                className="h-full bg-gradient-to-r from-cyan-400 to-fuchsia-400 transition-all duration-150"
+                className={`h-full transition-all duration-150 ${
+                  hud.isBonusMeteorRound
+                    ? "bg-gradient-to-r from-rose-500 to-amber-400"
+                    : "bg-gradient-to-r from-cyan-400 to-fuchsia-400"
+                }`}
                 style={{ width: `${hud.roundPct}%` }}
               />
             </div>
@@ -154,7 +179,11 @@ export function TopTelemetryHud({
           {hud.mutator && (
             <span
               title={hud.mutator.desc}
-              className="shrink-0 rounded-md border border-indigo-400/35 bg-indigo-950/75 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-indigo-300 whitespace-nowrap"
+              className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] font-bold tracking-wider whitespace-nowrap ${
+                hud.isBonusMeteorRound
+                  ? "border-rose-400/60 bg-rose-900/75 text-rose-200 animate-pulse"
+                  : "border-indigo-400/35 bg-indigo-950/75 text-indigo-300"
+              }`}
             >
               {hud.mutator.name}
             </span>

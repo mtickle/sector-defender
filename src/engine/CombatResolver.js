@@ -10,16 +10,26 @@ export function resolveProjectileCollisions(sim) {
   for (const b of sim.projectiles) {
     if (b.dead) continue;
     for (const ent of sim.entities) {
-      if (ent.dead || ent.spawnGrace > 0 || !isInsideArena(sim, ent)) continue;
+      if (
+        ent.dead ||
+        ent.kind === "SUPPLY_POD" ||
+        ent.spawnGrace > 0 ||
+        !isInsideArena(sim, ent)
+      ) {
+        continue;
+      }
       const dx = b.x - ent.x;
       const dy = b.y - ent.y;
       const hitDist = ent.radius + 5;
       if (dx * dx + dy * dy <= hitDist * hitDist) {
         b.dead = true;
         sim.stats.shotsHit += 1;
-        ent.hp -= b.damage;
+        const effectiveDmg = ent.armored
+          ? Math.max(1, Math.round(b.damage * 0.78))
+          : b.damage;
+        ent.hp -= effectiveDmg;
         ent.flash = 1;
-        sim._spawnParticles(b.x, b.y, "#38bdf8", 4);
+        sim._spawnParticles(b.x, b.y, ent.armored ? "#fbbf24" : "#38bdf8", 4);
 
         if (ent.hp <= 0) {
           killEntity(sim, ent, true);
@@ -32,7 +42,14 @@ export function resolveProjectileCollisions(sim) {
   for (const m of sim.missiles) {
     if (m.dead) continue;
     for (const ent of sim.entities) {
-      if (ent.dead || ent.spawnGrace > 0 || !isInsideArena(sim, ent)) continue;
+      if (
+        ent.dead ||
+        ent.kind === "SUPPLY_POD" ||
+        ent.spawnGrace > 0 ||
+        !isInsideArena(sim, ent)
+      ) {
+        continue;
+      }
       const dx = m.x - ent.x;
       const dy = m.y - ent.y;
       const hitDist = ent.radius + 7;
@@ -51,6 +68,7 @@ export function resolveProjectileCollisions(sim) {
         for (const other of sim.entities) {
           if (
             other.dead ||
+            other.kind === "SUPPLY_POD" ||
             other.spawnGrace > 0 ||
             !isInsideArena(sim, other)
           ) {
@@ -114,7 +132,12 @@ export function killEntity(sim, ent, awardPoints) {
     });
 
     for (const other of sim.entities) {
-      if (other.dead || other.id === ent.id || !isInsideArena(sim, other)) {
+      if (
+        other.dead ||
+        other.kind === "SUPPLY_POD" ||
+        other.id === ent.id ||
+        !isInsideArena(sim, other)
+      ) {
         continue;
       }
       if (Math.hypot(other.x - ent.x, other.y - ent.y) <= chainRadius) {
@@ -135,7 +158,9 @@ export function killEntity(sim, ent, awardPoints) {
       sim.lifetimeKillsByKind[ent.kind] += 1;
     }
 
-    sim.roundKills += ent.isFragment ? 0.5 : 1;
+    if (!sim.isBonusMeteorRound) {
+      sim.roundKills += ent.isFragment ? 0.5 : 1;
+    }
 
     if (ent.points >= 50) {
       sim.stats.highValueKills += 1;
@@ -179,7 +204,7 @@ export function killEntity(sim, ent, awardPoints) {
         ent.x,
         ent.y,
         `+${formatCompact(cr)} CR`,
-        ent.color
+        sim.isBonusMeteorRound ? "#fca5a5" : ent.color
       );
     }
   }
@@ -190,7 +215,7 @@ function splitAsteroid(sim, parent) {
 
   const childTier = parent.splitTier - 1;
   const childRadius =
-    childTier === 1 ? 16 + Math.random() * 3.5 : 10 + Math.random() * 3;
+    childTier === 1 ? 14 + Math.random() * 3 : 8.5 + Math.random() * 2.5;
   const childHp = Math.max(18, Math.round(parent.maxHp * 0.55));
   const baseAngle = Math.atan2(parent.vy, parent.vx);
   const parentSpeed = Math.hypot(parent.vx, parent.vy) || 55;
@@ -198,7 +223,7 @@ function splitAsteroid(sim, parent) {
   for (let i = 0; i < 2; i++) {
     const side = i === 0 ? -1 : 1;
     const spreadAngle = baseAngle + side * (0.52 + Math.random() * 0.32);
-    const childSpeed = parentSpeed * (1.16 + Math.random() * 0.14);
+    const childSpeed = parentSpeed * (1.14 + Math.random() * 0.12);
 
     const perpAngle = baseAngle + (side * Math.PI) / 2;
     const offsetDist = childRadius * 0.65;
@@ -212,7 +237,9 @@ function splitAsteroid(sim, parent) {
       hp: childHp,
       maxHp: childHp,
       radius: childRadius,
-      damage: Math.max(6, Math.round(parent.damage * 0.65)),
+      damage: sim.isBonusMeteorRound
+        ? 0
+        : Math.max(6, Math.round(parent.damage * 0.65)),
       color: parent.color,
       x: parent.x + Math.cos(perpAngle) * offsetDist,
       y: parent.y + Math.sin(perpAngle) * offsetDist,
@@ -228,6 +255,8 @@ function splitAsteroid(sim, parent) {
       splitTier: childTier,
       isFragment: true,
       spawnGrace: 0.12,
+      armored: false,
+      elite: false,
       shapeOffsets: generateAsteroidShape(childTier === 1 ? 7 : 6),
       dead: false,
     });
@@ -254,12 +283,12 @@ function splitMirvCarrier(sim, parent) {
     const spread = (i - (count - 1) / 2) * 0.75;
     const ejectAngle = baseAngle + spread;
     const dartSpeed =
-      ENTITY_TYPES.DART.speed * (1 + (sim.round - 1) * 0.04) * diff.speedMult;
+      ENTITY_TYPES.DART.speed * (1 + (sim.round - 1) * 0.025) * diff.speedMult;
 
     const dartHp = Math.max(
       8,
       Math.round(
-        ENTITY_TYPES.DART.baseHp * (1 + (sim.round - 1) * 0.1) * diff.hpMult
+        ENTITY_TYPES.DART.baseHp * Math.pow(1.22, sim.round - 1) * diff.hpMult
       )
     );
 
@@ -288,6 +317,8 @@ function splitMirvCarrier(sim, parent) {
       splitTier: 0,
       isFragment: true,
       spawnGrace: 0.14,
+      armored: false,
+      elite: false,
       dead: false,
     });
   }

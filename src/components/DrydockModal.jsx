@@ -32,6 +32,27 @@ export function DrydockModal({
   const canPrestige = pendingCores >= 5;
   const { damageMult, creditMult } = getPrestigeMultipliers(coresBank);
 
+  // Tab affordability indicators
+  const hasAffordableWeapon = Object.values(WEAPON_ARMORY).some((spec) => {
+    const rank = meta.weaponLevels?.[spec.id] || 0;
+    if (rank >= spec.maxRank) return false;
+    const cost = getWeaponUpgradeCost(spec.id, rank);
+    return meta.gems >= cost.gems && coresBank >= cost.cores;
+  });
+
+  const hasAffordableChassis =
+    canUpgradeShip ||
+    Object.values(PERM_UPGRADES).some((spec) => {
+      const rank = meta.permanentUpgrades?.[spec.id] || 0;
+      return meta.gems >= getPermUpgradeCost(spec.id, rank);
+    });
+
+  const hasAffordableCoreTech = Object.values(QUANTUM_TECH).some((spec) => {
+    const rank = meta.quantumTech?.[spec.id] || 0;
+    if (rank >= spec.maxRank) return false;
+    return coresBank >= getQuantumTechCost(spec.id, rank);
+  });
+
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
       <div className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-2xl border border-cyan-500/40 bg-slate-900/95 p-4 shadow-2xl">
@@ -56,37 +77,57 @@ export function DrydockModal({
           </div>
         </div>
 
-        {/* 3-Tab Switcher: ARMORY | CHASSIS | CORE LAB */}
+        {/* 3-Tab Switcher with Affordability Dots */}
         <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-[10px] font-bold">
           <button
             onClick={() => setTab("WEAPONS")}
-            className={`rounded-lg py-1.5 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
               tab === "WEAPONS"
                 ? "bg-amber-500/25 text-amber-200 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
-            ARMORY
+            <span>ARMORY</span>
+            {hasAffordableWeapon && (
+              <span
+                aria-label="Upgrades available"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]"
+              />
+            )}
           </button>
+
           <button
             onClick={() => setTab("GEMS")}
-            className={`rounded-lg py-1.5 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
               tab === "GEMS"
                 ? "bg-fuchsia-500/25 text-fuchsia-300 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
-            CHASSIS ({formatCompact(meta.gems)})
+            <span>CHASSIS ({formatCompact(meta.gems)})</span>
+            {hasAffordableChassis && (
+              <span
+                aria-label="Upgrades available"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-fuchsia-400 shadow-[0_0_6px_rgba(232,121,249,0.9)]"
+              />
+            )}
           </button>
+
           <button
             onClick={() => setTab("CORES")}
-            className={`rounded-lg py-1.5 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
               tab === "CORES"
                 ? "bg-cyan-500/25 text-cyan-300 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
-            CORE LAB ({formatCompact(coresBank)})
+            <span>CORE LAB ({formatCompact(coresBank)})</span>
+            {hasAffordableCoreTech && (
+              <span
+                aria-label="Upgrades available"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.9)]"
+              />
+            )}
           </button>
         </div>
 

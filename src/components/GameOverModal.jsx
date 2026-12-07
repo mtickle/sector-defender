@@ -1,103 +1,128 @@
-function formatCompact(value) {
-  const num = Number(value) || 0;
-  const abs = Math.abs(num);
-  if (abs < 10_000) return Math.round(num).toLocaleString();
+import {
+  PERM_UPGRADES,
+  WEAPON_ARMORY,
+  QUANTUM_TECH,
+  getShipLevelUpCost,
+  getPermUpgradeCost,
+  getWeaponUpgradeCost,
+  getQuantumTechCost,
+} from "../engine/MetaProgression";
+import { formatCompact } from "../utils/formatters";
 
-  const units = [
-    { threshold: 1e12, suffix: "T" },
-    { threshold: 1e9, suffix: "B" },
-    { threshold: 1e6, suffix: "M" },
-    { threshold: 1e3, suffix: "K" },
-  ];
-
-  for (const { threshold, suffix } of units) {
-    if (abs >= threshold) {
-      const scaled = num / threshold;
-      const decimals = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
-      return `${Number(scaled.toFixed(decimals))}${suffix}`;
-    }
-  }
-  return Math.round(num).toLocaleString();
-}
-
-export function GameOverModal({ postMortem, meta, onRetry, onPrestige }) {
+export function GameOverModal({
+  postMortem,
+  meta,
+  onOpenDrydock,
+  onRetry,
+  onPrestige,
+  onNewGame,
+}) {
   const pendingCores = postMortem?.pendingCores || 0;
   const canPrestige = pendingCores >= 5;
+  const coresBank = meta?.quantumCores || 0;
+
+  // Check if any Drydock upgrade is affordable so we can light up the Drydock shortcut
+  const hasAffordableWeapon = Object.values(WEAPON_ARMORY).some((spec) => {
+    const rank = meta?.weaponLevels?.[spec.id] || 0;
+    if (rank >= spec.maxRank) return false;
+    const cost = getWeaponUpgradeCost(spec.id, rank);
+    return (meta?.gems || 0) >= cost.gems && coresBank >= cost.cores;
+  });
+
+  const hasAffordableChassis =
+    (meta?.gems || 0) >= getShipLevelUpCost(meta?.shipLevel || 1) ||
+    Object.values(PERM_UPGRADES).some((spec) => {
+      const rank = meta?.permanentUpgrades?.[spec.id] || 0;
+      return (meta?.gems || 0) >= getPermUpgradeCost(spec.id, rank);
+    });
+
+  const hasAffordableCoreTech = Object.values(QUANTUM_TECH).some((spec) => {
+    const rank = meta?.quantumTech?.[spec.id] || 0;
+    if (rank >= spec.maxRank) return false;
+    return coresBank >= getQuantumTechCost(spec.id, rank);
+  });
+
+  const hasDrydockUpgrades =
+    hasAffordableWeapon || hasAffordableChassis || hasAffordableCoreTech;
 
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
-      <div className="w-full max-w-md rounded-2xl border border-rose-500/45 bg-slate-900/95 p-5 shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-md flex-col rounded-2xl border border-rose-500/45 bg-slate-900/95 p-4 shadow-2xl">
         {/* Header */}
-        <div className="text-center">
-          <div className="font-mono text-[10px] font-bold tracking-[0.28em] text-rose-400">
-            CORE BREACH DETECTED
-          </div>
-          <h2 className="font-display mt-1 text-2xl font-black tracking-wide text-white">
-            SECTOR LOST
-          </h2>
-        </div>
-
-        {/* Post-Mortem Telemetry Grid */}
-        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-slate-800 bg-slate-950/85 p-3.5 font-mono tabular-nums">
+        <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
-              ROUND REACHED
+            <div className="font-mono text-[10px] font-bold tracking-[0.25em] text-rose-400">
+              HULL INTEGRITY CRITICAL
             </div>
-            <div className="mt-0.5 text-xs font-bold text-indigo-300">
-              ROUND {postMortem.round}
-            </div>
+            <h2 className="font-display text-xl font-black tracking-wide text-white">
+              SECTOR LOST • RND {postMortem.round}
+            </h2>
           </div>
 
-          <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
-              PRESTIGE LEVEL
+          <div className="text-right font-mono text-[11px] tabular-nums">
+            <div className="font-bold text-cyan-300">
+              {formatCompact(postMortem.score)} PTS
             </div>
-            <div className="mt-0.5 text-xs font-bold text-purple-300">
-              PRESTIGE {meta?.prestigeCount || 0}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
-              GEM BANK
-            </div>
-            <div className="mt-0.5 text-xs font-bold text-fuchsia-400">
-              {formatCompact(meta?.gems || 0)} GEMS
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
-              ROUND SCORE
-            </div>
-            <div className="mt-0.5 text-xs font-bold text-cyan-300">
-              {formatCompact(postMortem.score)}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
-              TARGETS CLEARED
-            </div>
-            <div className="mt-0.5 text-xs font-bold text-slate-200">
-              {postMortem.kills.toLocaleString()}
-            </div>
-          </div>
-
-          <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
-              TRIAGE / ACCURACY
-            </div>
-            <div className="mt-0.5 text-xs font-bold text-amber-300">
-              {postMortem.triageRatio}%{" "}
-              <span className="text-slate-500">•</span>{" "}
-              <span className="text-sky-300">{postMortem.accuracy}%</span>
+            <div className="text-[10px] text-slate-400">
+              {formatCompact(meta?.gems || 0)} GEMS • {formatCompact(coresBank)}{" "}
+              CORES
             </div>
           </div>
         </div>
 
-        {/* Recovery & Prestige Actions */}
-        <div className="mt-4 space-y-2.5 font-mono">
+        {/* Combat Post-Mortem Grid */}
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-slate-950/80 p-3 font-mono text-xs tabular-nums">
+          <div>
+            <div className="text-[9px] tracking-wider text-slate-400">
+              HOSTILES DESTROYED
+            </div>
+            <div className="mt-0.5 font-bold text-slate-100">
+              {formatCompact(postMortem.kills)}
+            </div>
+          </div>
+          <div>
+            <div className="text-[9px] tracking-wider text-slate-400">
+              CREDITS EARNED
+            </div>
+            <div className="mt-0.5 font-bold text-emerald-400">
+              +{formatCompact(postMortem.creditsEarned)} CR
+            </div>
+          </div>
+          <div>
+            <div className="text-[9px] tracking-wider text-slate-400">
+              RAILGUN ACCURACY
+            </div>
+            <div className="mt-0.5 font-bold text-sky-300">
+              {postMortem.accuracy}%
+            </div>
+          </div>
+          <div>
+            <div className="text-[9px] tracking-wider text-slate-400">
+              TRIAGE EFFICIENCY
+            </div>
+            <div className="mt-0.5 font-bold text-amber-300">
+              {postMortem.triageRatio}% HVT
+            </div>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="mt-4 space-y-2 font-mono">
+          {onOpenDrydock && (
+            <button
+              onClick={onOpenDrydock}
+              className="relative flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/60 bg-amber-950/50 py-2.5 text-xs font-bold tracking-wider text-amber-200 transition hover:bg-amber-900/50 active:scale-[0.98]"
+            >
+              <span>OPEN DRYDOCK &amp; ARMORY</span>
+              {hasDrydockUpgrades && (
+                <span
+                  aria-label="Upgrades available"
+                  className="h-2 w-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)] animate-pulse"
+                />
+              )}
+            </button>
+          )}
+
           <button
             onClick={onRetry}
             className="font-display w-full rounded-xl bg-cyan-400 py-3 text-sm font-black tracking-widest text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98]"
@@ -108,16 +133,25 @@ export function GameOverModal({ postMortem, meta, onRetry, onPrestige }) {
           <button
             disabled={!canPrestige}
             onClick={onPrestige}
-            className={`w-full rounded-xl border py-2.5 text-xs font-bold tracking-wider transition ${
+            className={`w-full rounded-xl border py-2 text-[11px] font-bold tracking-wider transition ${
               canPrestige
-                ? "border-amber-400/60 bg-amber-950/60 text-amber-300 hover:bg-amber-900/60 active:scale-[0.98]"
+                ? "border-purple-400/60 bg-purple-950/60 text-purple-200 hover:bg-purple-900/60 active:scale-[0.98]"
                 : "border-slate-800 bg-slate-950/60 text-slate-500"
             }`}
           >
             {canPrestige
-              ? `PRESTIGE TO ROUND 1 (+${formatCompact(pendingCores)} CORES)`
+              ? `PRESTIGE RESET (+${formatCompact(pendingCores)} CORES)`
               : `PRESTIGE LOCKED (NEED 5 CORES • ${pendingCores}/5)`}
           </button>
+
+          {onNewGame && (
+            <button
+              onClick={onNewGame}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950/70 py-1.5 text-[10px] font-bold tracking-wider text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300"
+            >
+              NEW GAME (HARD RESET)
+            </button>
+          )}
         </div>
       </div>
     </div>

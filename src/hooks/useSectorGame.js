@@ -8,6 +8,7 @@ import {
   resetMeta,
   getShipLevelUpCost,
   getPermUpgradeCost,
+  getWeaponUpgradeCost,
   getQuantumTechCost,
 } from "../engine/MetaProgression";
 
@@ -16,10 +17,6 @@ const HOTKEY_MAP = {
   2: "damage",
   3: "turnSpeed",
   4: "shield",
-  5: "multiGun",
-  6: "missiles",
-  7: "tesla",
-  8: "patriot",
 };
 
 export function useSectorGame() {
@@ -40,17 +37,25 @@ export function useSectorGame() {
   const [postMortem, setPostMortem] = useState(null);
 
   const syncHud = useCallback(() => {
-    if (simRef.current) setHud(simRef.current.getHudState());
-  }, []);
+    if (simRef.current) {
+      setHud(simRef.current.getHudState());
+      // Keep live meta gem/core bank synced when picking up Supply Pods mid-round
+      if (simRef.current.meta && simRef.current.meta.gems !== meta.gems) {
+        const updated = saveMeta({ ...simRef.current.meta });
+        setMeta(updated);
+      }
+    }
+  }, [meta.gems]);
 
   useEffect(() => {
     const sim = simRef.current;
 
     sim.onRoundComplete = (summary) => {
       setMeta((prev) => {
+        const currentGems = sim.meta?.gems ?? prev.gems;
         const updated = saveMeta({
           ...prev,
-          gems: prev.gems + summary.gemsEarned,
+          gems: currentGems + summary.gemsEarned,
           highestRound: Math.max(prev.highestRound || 1, summary.round + 1),
           lifetimeKillsByKind: sim.getLifetimeKillsSnapshot(),
         });
@@ -63,8 +68,10 @@ export function useSectorGame() {
 
     sim.onGameOver = (report) => {
       setMeta((prev) => {
+        const currentGems = sim.meta?.gems ?? prev.gems;
         const updated = saveMeta({
           ...prev,
+          gems: currentGems,
           lifetimeKillsByKind: sim.getLifetimeKillsSnapshot(),
         });
         sim.meta = updated;
@@ -78,7 +85,6 @@ export function useSectorGame() {
     return () => clearInterval(hudInterval);
   }, [syncHud]);
 
-  // Silent desktop hotkeys (1-8 upgrades, E for EMP)
   useEffect(() => {
     const onKeyDown = (e) => {
       const sim = simRef.current;
@@ -129,6 +135,28 @@ export function useSectorGame() {
       if (simRef.current.buyUpgrade(key)) syncHud();
     },
 
+    buyWeaponUpgrade: (key) => {
+      const levels = meta.weaponLevels || {};
+      const rank = levels[key] || 0;
+      const tierCost = getWeaponUpgradeCost(key, rank);
+      if (
+        meta.gems < tierCost.gems ||
+        (meta.quantumCores || 0) < tierCost.cores
+      ) {
+        return;
+      }
+      const nextMeta = saveMeta({
+        ...meta,
+        gems: meta.gems - tierCost.gems,
+        quantumCores: (meta.quantumCores || 0) - tierCost.cores,
+        weaponLevels: { ...levels, [key]: rank + 1 },
+      });
+      setMeta(nextMeta);
+      simRef.current.syncPermanentWeapons(nextMeta);
+      audioRef.current?.playUpgrade();
+      syncHud();
+    },
+
     upgradeShip: () => {
       const cost = getShipLevelUpCost(meta.shipLevel);
       if (meta.gems < cost) return;
@@ -176,7 +204,8 @@ export function useSectorGame() {
     selectHull: (hullId) => {
       const nextMeta = saveMeta({ ...meta, selectedHull: hullId });
       setMeta(nextMeta);
-      simRef.current.meta = nextMeta;
+      simRef.current.syncPermanentWeapons(nextMeta);
+      syncHud();
     },
 
     nextRound: () => {

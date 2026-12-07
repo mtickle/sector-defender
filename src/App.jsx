@@ -23,7 +23,13 @@ export default function App() {
 
       {/* Framed 1:1 Square Playfield */}
       <main className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-2.5">
-        <div className="relative aspect-square h-full max-h-full w-auto max-w-full overflow-hidden rounded-2xl border border-cyan-500/35 bg-slate-950/90 shadow-[0_0_30px_rgba(6,182,212,0.12)]">
+        <div
+          className={`relative aspect-square h-full max-h-full w-auto max-w-full overflow-hidden rounded-2xl border bg-slate-950/90 transition-colors ${
+            hud.isBonusMeteorRound
+              ? "border-rose-500/75 shadow-[0_0_35px_rgba(244,63,94,0.28)]"
+              : "border-cyan-500/35 shadow-[0_0_30px_rgba(6,182,212,0.12)]"
+          }`}
+        >
           <SectorCanvas simRef={simRef} aiRef={aiRef} aiEnabled={true} />
           <EntityCodexDrawer killsByKind={hud.killsByKind} />
         </div>
@@ -37,6 +43,7 @@ export default function App() {
           meta={meta}
           onUpgradeShip={actions.upgradeShip}
           onBuyPerm={actions.buyPermUpgrade}
+          onBuyWeaponUpgrade={actions.buyWeaponUpgrade}
           onBuyQuantumTech={actions.buyQuantumTech}
           onSelectHull={actions.selectHull}
           onPrestige={actions.prestige}

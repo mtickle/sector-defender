@@ -4,24 +4,24 @@ export const HULL_PROFILES = {
   VANGUARD: {
     id: "VANGUARD",
     name: "VANGUARD MK-I",
-    desc: "Balanced patrol chassis with Twin-2 railgun pre-installed",
+    desc: "Balanced patrol chassis with +10% Fire Rate",
     unlockCost: 0,
     bonuses: {
-      multiGun: 1,
+      multiGun: 0,
       missiles: 0,
       tesla: 0,
       patriot: 0,
-      fireRateMult: 1.0,
+      fireRateMult: 1.1,
       shieldMult: 1.0,
     },
   },
   INTERCEPTOR: {
     id: "INTERCEPTOR",
     name: "VIPER INTERCEPTOR",
-    desc: "+25% Fire Rate & Seeker Pod online at launch (-15% Shield)",
+    desc: "+25% Fire Rate & +1 Seeker Pod tier (-15% Shield)",
     unlockCost: 150,
     bonuses: {
-      multiGun: 1,
+      multiGun: 0,
       missiles: 1,
       tesla: 0,
       patriot: 0,
@@ -32,12 +32,12 @@ export const HULL_PROFILES = {
   AEGIS: {
     id: "AEGIS",
     name: "AEGIS BASTION",
-    desc: "+40% Shield Cap, Tesla Arc & Patriot Battery online at launch",
+    desc: "+40% Shield Cap & +1 Patriot tier (-8% Fire Rate)",
     unlockCost: 300,
     bonuses: {
-      multiGun: 1,
+      multiGun: 0,
       missiles: 0,
-      tesla: 1,
+      tesla: 0,
       patriot: 1,
       fireRateMult: 0.92,
       shieldMult: 1.4,
@@ -69,6 +69,59 @@ export const PERM_UPGRADES = {
   },
 };
 
+export const WEAPON_ARMORY = {
+  multiGun: {
+    id: "multiGun",
+    name: "MULTI-GUN ARRAY",
+    desc: "Upgrades main railgun barrels (Twin-2 → Quad-4 → Penta-5)",
+    maxRank: 3,
+    tiers: [
+      { gems: 35, cores: 0, label: "TWIN-2" },
+      { gems: 120, cores: 3, label: "QUAD-4" },
+      { gems: 320, cores: 10, label: "PENTA-5" },
+    ],
+  },
+  missiles: {
+    id: "missiles",
+    name: "SEEKER PODS",
+    desc: "Launches two-stage cruise-to-boost homing missiles",
+    maxRank: 5,
+    tiers: [
+      { gems: 45, cores: 0, label: "1 POD" },
+      { gems: 95, cores: 0, label: "2 PODS" },
+      { gems: 180, cores: 4, label: "3 PODS" },
+      { gems: 340, cores: 10, label: "4 PODS" },
+      { gems: 600, cores: 22, label: "MK-V" },
+    ],
+  },
+  patriot: {
+    id: "patriot",
+    name: "PATRIOT INTERCEPTORS",
+    desc: "Fires high-velocity anti-ballistic missiles at enemy bolts",
+    maxRank: 5,
+    tiers: [
+      { gems: 40, cores: 0, label: "1 INT" },
+      { gems: 85, cores: 0, label: "2 INT" },
+      { gems: 165, cores: 3, label: "3 INT" },
+      { gems: 310, cores: 8, label: "4 INT" },
+      { gems: 540, cores: 18, label: "5 INT" },
+    ],
+  },
+  tesla: {
+    id: "tesla",
+    name: "TESLA ARC COIL",
+    desc: "Discharges close-range chain lightning that slows targets",
+    maxRank: 5,
+    tiers: [
+      { gems: 50, cores: 0, label: "1x ARC" },
+      { gems: 105, cores: 0, label: "2x ARC" },
+      { gems: 200, cores: 5, label: "3x ARC" },
+      { gems: 380, cores: 12, label: "4x ARC" },
+      { gems: 650, cores: 25, label: "5x ARC" },
+    ],
+  },
+};
+
 export const QUANTUM_TECH = {
   auxMissiles: {
     id: "auxMissiles",
@@ -97,7 +150,7 @@ export const QUANTUM_TECH = {
   autoUpgrader: {
     id: "autoUpgrader",
     name: "AUTO-QUARTERMASTER",
-    desc: "Auto-buys affordable in-round upgrades during combat",
+    desc: "Auto-buys affordable in-round chassis upgrades during combat",
     maxRank: 1,
     baseCost: 75,
     costMult: 1,
@@ -116,6 +169,7 @@ export function createEmptyKillLedger() {
     MINE: 0,
     PIRATE: 0,
     SALVAGE: 0,
+    SUPPLY_POD: 0,
     MIRV_CARRIER: 0,
     DART: 0,
     DREADNOUGHT: 0,
@@ -137,6 +191,12 @@ export function defaultMeta() {
       chassisArmor: 0,
       startingCr: 0,
       gemMagnet: 0,
+    },
+    weaponLevels: {
+      multiGun: 0,
+      missiles: 0,
+      patriot: 0,
+      tesla: 0,
     },
     quantumTech: {
       auxMissiles: 0,
@@ -163,6 +223,10 @@ export function loadMeta() {
       permanentUpgrades: {
         ...base.permanentUpgrades,
         ...(parsed.permanentUpgrades || {}),
+      },
+      weaponLevels: {
+        ...base.weaponLevels,
+        ...(parsed.weaponLevels || {}),
       },
       quantumTech: {
         ...base.quantumTech,
@@ -195,6 +259,14 @@ export function getPermUpgradeCost(key, rank = 0) {
   const spec = PERM_UPGRADES[key];
   if (!spec) return 999999;
   return Math.round(spec.baseCost * Math.pow(spec.costMult, rank));
+}
+
+export function getWeaponUpgradeCost(key, currentRank = 0) {
+  const spec = WEAPON_ARMORY[key];
+  if (!spec || currentRank >= spec.maxRank) {
+    return { gems: Infinity, cores: Infinity, label: "MAX" };
+  }
+  return spec.tiers[currentRank];
 }
 
 export function getQuantumTechCost(key, currentRank = 0) {
@@ -244,7 +316,7 @@ export function getDifficultyTuning(rawLevel = 5) {
     level,
     label: labels[level] || "STANDARD",
     hpMult: +(delta < 0 ? 1 + delta * 0.12 : 1 + delta * 0.22).toFixed(2),
-    speedMult: +(delta < 0 ? 1 + delta * 0.08 : 1 + delta * 0.095).toFixed(2),
+    speedMult: +(delta < 0 ? 1 + delta * 0.06 : 1 + delta * 0.065).toFixed(2),
     damageTakenMult: +(delta < 0 ? 1 + delta * 0.14 : 1 + delta * 0.24).toFixed(
       2
     ),
@@ -254,7 +326,7 @@ export function getDifficultyTuning(rawLevel = 5) {
     enemyFireCooldownMult: +(
       delta < 0 ? 1 - delta * 0.15 : Math.max(0.35, 1 - delta * 0.042)
     ).toFixed(2),
-    boltSpeedMult: +(delta < 0 ? 1 + delta * 0.08 : 1 + delta * 0.075).toFixed(
+    boltSpeedMult: +(delta < 0 ? 1 + delta * 0.06 : 1 + delta * 0.055).toFixed(
       2
     ),
     clusterBonus: level >= 16 ? 2 : level >= 10 ? 1 : 0,

@@ -12,7 +12,7 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       manifest: {
-        name: "sector-defender",
+        name: "Sector Defender",
         short_name: "sector-defender",
         theme_color: "#0f172a",
         background_color: "#0f172a",
