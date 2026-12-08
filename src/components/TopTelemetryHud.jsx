@@ -9,6 +9,7 @@ export function TopTelemetryHud({
   onChangeDifficulty,
   onToggleMute,
   onNewGame,
+  onOpenHelp,
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -49,31 +50,31 @@ export function TopTelemetryHud({
       >
         {/* Row 1: Round, Spendable Currencies & Combo */}
         <div className="grid grid-cols-5 items-center gap-1 font-mono tabular-nums">
-          <StatCell
-            label="ROUND"
+          <StatCellWide
+            label="RND"
             value={hud.round}
             color="text-cyan-300"
             align="left"
           />
-          <StatCell
-            label="CREDITS"
+          <StatCellWide
+            label="CR"
             value={formatCompact(hud.credits)}
             color="text-emerald-400"
             align="center"
           />
-          <StatCell
+          <StatCellWide
             label="GEMS"
             value={formatCompact(meta.gems)}
             color="text-fuchsia-400"
             align="center"
           />
-          <StatCell
+          <StatCellWide
             label="CORES"
             value={formatCompact(meta.quantumCores || 0)}
             color="text-amber-300"
             align="center"
           />
-          <StatCell
+          <StatCellWide
             label="COMBO"
             value={`${hud.combo.toFixed(1)}x`}
             color="text-amber-400"
@@ -140,6 +141,14 @@ export function TopTelemetryHud({
               aria-label="Toggle audio"
             >
               {muted ? "🔇" : "🔊"}
+            </button>
+
+            <button
+              onClick={onOpenHelp}
+              className="inline-flex items-center rounded-md border border-cyan-500/40 bg-slate-950/90 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 transition hover:border-cyan-400 hover:text-white"
+              aria-label="Open field manual"
+            >
+              ?
             </button>
 
             <button
@@ -217,6 +226,28 @@ function StatCell({ label, value, color, align = "left" }) {
       >
         {value}
       </div>
+    </div>
+  );
+}
+
+function StatCellWide({ label, value, color, align = "left" }) {
+  const justifyClass =
+    align === "center"
+      ? "justify-center text-center"
+      : align === "right"
+      ? "justify-end text-right"
+      : "justify-start text-left";
+
+  return (
+    <div className={`flex min-w-0 items-baseline gap-1 ${justifyClass}`}>
+      <span className="truncate font-mono text-sm font-bold tabular-nums ">
+        {label}:
+      </span>
+      <span
+        className={`truncate font-mono text-sm font-bold tabular-nums  ${color}`}
+      >
+        {value}
+      </span>
     </div>
   );
 }

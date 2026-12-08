@@ -9,7 +9,6 @@ const STARFIELD = Array.from({ length: 34 }, (_, i) => ({
 
 export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
   const canvasRef = useRef(null);
-  const pointerRef = useRef({ active: false, x: 0, y: 0 });
   const activeTargetIdRef = useRef(null);
 
   useEffect(() => {
@@ -45,19 +44,13 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
       const ai = aiRef.current;
 
       if (sim && !sim.gameOver && !sim.roundComplete) {
-        if (pointerRef.current.active) {
-          const cx = sim.width / 2;
-          const cy = sim.height / 2;
-          const aimAngle = Math.atan2(
-            pointerRef.current.y - cy,
-            pointerRef.current.x - cx
-          );
-          sim.applyCommand({ aimAngle, fire: true, triggerEmp: false }, dt);
-        } else if (aiEnabled && ai) {
+        if (aiEnabled && ai) {
           const snapshot = sim.getSensorSnapshot();
           const cmd = ai.think(snapshot, dt);
           activeTargetIdRef.current = ai.lockedTarget?.id ?? null;
           sim.applyCommand(cmd, dt);
+        } else {
+          activeTargetIdRef.current = null;
         }
       }
 
@@ -77,41 +70,25 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
   }, [simRef, aiRef, aiEnabled]);
 
   const handlePointerDown = (e) => {
-    const rect = canvasRef.current.getBoundingClientRect();
+    const canvas = canvasRef.current;
+    const sim = simRef.current;
+    if (!canvas || !sim) return;
+
+    const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
-    // Prioritize tapping drifting Gem/Credit Supply Pods before manual turret aim
-    if (simRef.current?.collectSupplyPodAt(x, y)) {
-      return;
+    if (sim.collectSupplyPodAt(x, y)) {
+      e.preventDefault();
+      e.stopPropagation();
     }
-
-    pointerRef.current = {
-      active: true,
-      x,
-      y,
-    };
-  };
-
-  const handlePointerMove = (e) => {
-    if (!pointerRef.current.active) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    pointerRef.current.x = e.clientX - rect.left;
-    pointerRef.current.y = e.clientY - rect.top;
-  };
-
-  const handlePointerUp = () => {
-    pointerRef.current.active = false;
   };
 
   return (
     <canvas
       ref={canvasRef}
       onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      className="block h-full w-full touch-none select-none cursor-crosshair"
+      className="block h-full w-full touch-manipulation select-none cursor-pointer"
     />
   );
 }
@@ -178,25 +155,25 @@ function renderArena(ctx, sim, lockedTargetId) {
   ctx.stroke();
 
   // Single rotating ambient radar sweep beam
-  const sweepAngle = (nowSec * (isRedAlert ? 1.85 : 1.15)) % (Math.PI * 2);
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(sweepAngle);
-  const sweepGrad = ctx.createLinearGradient(0, 0, maxR, 0);
-  if (isRedAlert) {
-    sweepGrad.addColorStop(0, "rgba(248, 113, 113, 0.22)");
-    sweepGrad.addColorStop(1, "rgba(248, 113, 113, 0.03)");
-  } else {
-    sweepGrad.addColorStop(0, "rgba(34, 211, 238, 0.14)");
-    sweepGrad.addColorStop(1, "rgba(34, 211, 238, 0.02)");
-  }
-  ctx.fillStyle = sweepGrad;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, maxR, -0.28, 0);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+  // const sweepAngle = (nowSec * (isRedAlert ? 1.85 : 1.15)) % (Math.PI * 2);
+  // ctx.save();
+  // ctx.translate(cx, cy);
+  // ctx.rotate(sweepAngle);
+  // const sweepGrad = ctx.createLinearGradient(0, 0, maxR, 0);
+  // if (isRedAlert) {
+  //   sweepGrad.addColorStop(0, "rgba(248, 113, 113, 0.22)");
+  //   sweepGrad.addColorStop(1, "rgba(248, 113, 113, 0.03)");
+  // } else {
+  //   sweepGrad.addColorStop(0, "rgba(34, 211, 238, 0.14)");
+  //   sweepGrad.addColorStop(1, "rgba(34, 211, 238, 0.02)");
+  // }
+  // ctx.fillStyle = sweepGrad;
+  // ctx.beginPath();
+  // ctx.moveTo(0, 0);
+  // ctx.arc(0, 0, maxR, -0.28, 0);
+  // ctx.closePath();
+  // ctx.fill();
+  // ctx.restore();
 
   // Shockwaves
   for (const sw of sim.shockwaves) {

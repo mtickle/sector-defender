@@ -5,10 +5,13 @@ import { UpgradeDock } from "./components/UpgradeDock";
 import { EntityCodexDrawer } from "./components/EntityCodexDrawer";
 import { DrydockModal } from "./components/DrydockModal";
 import { GameOverModal } from "./components/GameOverModal";
+import { useState } from "react";
+import { HelpModal } from "./components/HelpModal";
 
 export default function App() {
   const { simRef, aiRef, meta, hud, muted, roundSummary, postMortem, actions } =
     useSectorGame();
+  const [showHelp, setShowHelp] = useState(false);
 
   return (
     <div className="relative flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-slate-950 text-slate-100 select-none">
@@ -19,6 +22,7 @@ export default function App() {
         onChangeDifficulty={actions.setDifficulty}
         onToggleMute={actions.toggleMute}
         onNewGame={actions.newGame}
+        onOpenHelp={() => setShowHelp(true)}
       />
 
       {/* Framed 1:1 Square Playfield */}
@@ -50,6 +54,8 @@ export default function App() {
           onNextRound={actions.nextRound}
         />
       )}
+
+      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
 
       {postMortem && (
         <GameOverModal
