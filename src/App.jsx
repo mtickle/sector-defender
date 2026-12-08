@@ -26,9 +26,9 @@ export default function App() {
       />
 
       {/* Framed 1:1 Square Playfield */}
-      <main className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-2.5">
+      <main className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-2">
         <div
-          className={`relative aspect-square h-full max-h-full w-auto max-w-full overflow-hidden rounded-2xl border bg-slate-950/90 transition-colors ${
+          className={`relative flex aspect-square max-h-full max-w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-950/90 transition-colors ${
             hud.isBonusMeteorRound
               ? "border-rose-500/75 shadow-[0_0_35px_rgba(244,63,94,0.28)]"
               : "border-cyan-500/35 shadow-[0_0_30px_rgba(6,182,212,0.12)]"

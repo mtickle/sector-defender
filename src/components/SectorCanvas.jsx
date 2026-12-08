@@ -21,14 +21,13 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
       if (!parent) return;
       const rect = parent.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const size = Math.max(280, Math.floor(Math.min(rect.width, rect.height)));
+      const size = Math.max(280, Math.floor(rect.width));
 
       canvas.width = size * dpr;
       canvas.height = size * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       simRef.current?.setBounds(size, size);
     };
-
     syncBounds();
     const observer = new ResizeObserver(syncBounds);
     if (canvas.parentElement) observer.observe(canvas.parentElement);
@@ -75,8 +74,11 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
     if (!canvas || !sim) return;
 
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    // Scale pointer coordinates into exact simulation coordinates
+    const x = ((e.clientX - rect.left) / rect.width) * sim.width;
+    const y = ((e.clientY - rect.top) / rect.height) * sim.height;
 
     if (sim.collectSupplyPodAt(x, y)) {
       e.preventDefault();

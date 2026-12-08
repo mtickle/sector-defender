@@ -87,7 +87,7 @@ export class SectorSimulation {
     if (this.gameOver || this.roundComplete) return false;
     for (const ent of this.entities) {
       if (ent.dead || ent.kind !== "SUPPLY_POD") continue;
-      const tapRadius = ent.radius + 22;
+      const tapRadius = (ent.radius || 14) + 32;
       if (Math.hypot(ent.x - x, ent.y - y) <= tapRadius) {
         ent.dead = true;
         this.audio?.playUpgrade();

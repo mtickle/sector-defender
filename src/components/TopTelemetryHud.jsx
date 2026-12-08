@@ -49,33 +49,25 @@ export function TopTelemetryHud({
         }`}
       >
         {/* Row 1: Round, Spendable Currencies & Combo */}
-        <div className="grid grid-cols-5 items-center gap-1 font-mono tabular-nums">
-          <StatCellWide
-            label="RND"
-            value={hud.round}
-            color="text-cyan-300"
-            align="left"
-          />
-          <StatCellWide
+        <div className="flex items-center justify-between gap-1 font-mono tabular-nums">
+          <StatCell label="RND" value={hud.round} color="text-cyan-300" />
+          <StatCell
             label="CR"
             value={formatCompact(hud.credits)}
             color="text-emerald-400"
-            align="center"
           />
-          <StatCellWide
+          <StatCell
             label="GEMS"
             value={formatCompact(meta.gems)}
             color="text-fuchsia-400"
-            align="center"
           />
-          <StatCellWide
+          <StatCell
             label="CORES"
             value={formatCompact(meta.quantumCores || 0)}
             color="text-amber-300"
-            align="center"
           />
-          <StatCellWide
-            label="COMBO"
+          <StatCell
+            label="CMB"
             value={`${hud.combo.toFixed(1)}x`}
             color="text-amber-400"
             align="right"
@@ -216,35 +208,36 @@ function StatCell({ label, value, color, align = "left" }) {
       : align === "right"
       ? "text-right"
       : "text-left";
+
   return (
-    <div className={`${alignClass} min-w-0`}>
-      <div className="text-[10px] tracking-wider text-slate-400 sm:text-[9px] md:tracking-widest">
-        {label}
-      </div>
-      <div
-        className={`font-mono tabular-nums truncate text-xs font-bold sm:text-base ${color}`}
-      >
+    <div
+      className={`flex shrink-0 items-baseline gap-0.5 sm:gap-1 ${alignClass}`}
+    >
+      <span className="text-sm tracking-tight text-slate-400 ">{label}:</span>
+      <span className={`font-mono text-sm font-bold tabular-nums  ${color}`}>
         {value}
-      </div>
+      </span>
     </div>
   );
 }
 
 function StatCellWide({ label, value, color, align = "left" }) {
-  const justifyClass =
+  const alignClass =
     align === "center"
-      ? "justify-center text-center"
+      ? "text-center"
       : align === "right"
-      ? "justify-end text-right"
-      : "justify-start text-left";
+      ? "text-right"
+      : "text-left";
 
   return (
-    <div className={`flex min-w-0 items-baseline gap-1 ${justifyClass}`}>
-      <span className="truncate font-mono text-sm font-bold tabular-nums ">
+    <div
+      className={`flex shrink-0 items-baseline gap-0.5 sm:gap-1 ${alignClass}`}
+    >
+      <span className="text-[9px] tracking-tight text-slate-400 sm:text-[10px] sm:tracking-wider">
         {label}:
       </span>
       <span
-        className={`truncate font-mono text-sm font-bold tabular-nums  ${color}`}
+        className={`font-mono text-[11px] font-bold tabular-nums sm:text-sm ${color}`}
       >
         {value}
       </span>
