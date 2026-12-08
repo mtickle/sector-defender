@@ -70,6 +70,7 @@ export default function App() {
 
       {drydockOpen && roundSummary && (
         <DrydockModal
+          drydockOpen={drydockOpen}
           roundSummary={roundSummary}
           meta={meta}
           onUpgradeShip={actions.upgradeShip}
@@ -79,7 +80,10 @@ export default function App() {
           onSelectHull={actions.selectHull}
           onPrestige={actions.prestige}
           onNextRound={actions.nextRound}
-          onClose={actions.closeDrydock}
+          postMortem={postMortem}
+          onRetry={actions.retryRound}
+          onNewGame={actions.newGame}
+          onClose={() => actions.closeDrydock()}
         />
       )}
 

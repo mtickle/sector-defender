@@ -14,6 +14,7 @@ import { formatCompact } from "../utils/formatters";
 
 export function DrydockModal({
   roundSummary,
+  postMortem,
   meta,
   onUpgradeShip,
   onBuyPerm,
@@ -22,17 +23,25 @@ export function DrydockModal({
   onSelectHull,
   onPrestige,
   onNextRound,
+  onRetry,
+  onNewGame,
+  onClose,
 }) {
   const [tab, setTab] = useState("WEAPONS");
+
+  // Distinguish entering after a loss ("postMortem") vs. after clearing a round ("victory")
+  const isLossMode = Boolean(postMortem);
+  const activeRound = postMortem?.round ?? roundSummary?.round ?? 1;
 
   const shipCost = getShipLevelUpCost(meta.shipLevel);
   const canUpgradeShip = meta.gems >= shipCost;
   const coresBank = meta.quantumCores || 0;
-  const pendingCores = roundSummary?.pendingCores || 0;
+  const pendingCores =
+    postMortem?.pendingCores ?? roundSummary?.pendingCores ?? 0;
   const canPrestige = pendingCores >= 5;
   const { damageMult, creditMult } = getPrestigeMultipliers(coresBank);
 
-  // Tab affordability indicators
+  // Affordability dots for each tab so the player can spot upgrades at a glance
   const hasAffordableWeapon = Object.values(WEAPON_ARMORY).some((spec) => {
     const rank = meta.weaponLevels?.[spec.id] || 0;
     if (rank >= spec.maxRank) return false;
@@ -54,34 +63,44 @@ export function DrydockModal({
   });
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
       <div className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-2xl border border-cyan-500/40 bg-slate-900/95 p-4 shadow-2xl">
-        {/* Header */}
+        {/* Header: reflects whether the player cleared the round or entered from a loss */}
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="font-mono text-[10px] font-bold tracking-[0.25em] text-cyan-400">
-              SECTOR DRYDOCK &amp; REFIT
+            <div
+              className={`font-mono text-xs font-bold tracking-wider ${
+                isLossMode ? "text-rose-400" : "text-cyan-400"
+              }`}
+            >
+              {isLossMode
+                ? "EMERGENCY REFIT • HULL BREACH"
+                : "SECTOR DRYDOCK & REFIT"}
             </div>
-            <h2 className="font-display text-xl font-black tracking-wide text-white">
-              ROUND {roundSummary.round} CLEARED
+            <h2 className="font-mono text-xl font-black tracking-wide text-white">
+              {isLossMode
+                ? `ROUND ${activeRound} FAILED`
+                : `ROUND ${activeRound} CLEARED`}
             </h2>
           </div>
 
-          <div className="text-right font-mono text-[11px] tabular-nums">
-            <div className="font-bold text-fuchsia-400">
-              +{formatCompact(roundSummary.gemsEarned)} GEMS
-            </div>
-            <div className="text-[10px] text-slate-400">
+          <div className="text-right font-mono text-xs tabular-nums">
+            {!isLossMode && roundSummary && (
+              <div className="font-bold text-fuchsia-400">
+                +{formatCompact(roundSummary.gemsEarned)} GEMS
+              </div>
+            )}
+            <div className="text-slate-300">
               {formatCompact(meta.gems)} GEMS • {formatCompact(coresBank)} CORES
             </div>
           </div>
         </div>
 
-        {/* 3-Tab Switcher with Affordability Dots */}
-        <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-[10px] font-bold">
+        {/* 3-Tab Switcher (Armory / Chassis / Core Lab) */}
+        <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-xs font-bold">
           <button
             onClick={() => setTab("WEAPONS")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
               tab === "WEAPONS"
                 ? "bg-amber-500/25 text-amber-200 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
@@ -91,14 +110,14 @@ export function DrydockModal({
             {hasAffordableWeapon && (
               <span
                 aria-label="Upgrades available"
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]"
+                className="h-2 w-2 shrink-0 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]"
               />
             )}
           </button>
 
           <button
             onClick={() => setTab("GEMS")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
               tab === "GEMS"
                 ? "bg-fuchsia-500/25 text-fuchsia-300 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
@@ -108,14 +127,14 @@ export function DrydockModal({
             {hasAffordableChassis && (
               <span
                 aria-label="Upgrades available"
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-fuchsia-400 shadow-[0_0_6px_rgba(232,121,249,0.9)]"
+                className="h-2 w-2 shrink-0 rounded-full bg-fuchsia-400 shadow-[0_0_6px_rgba(232,121,249,0.9)]"
               />
             )}
           </button>
 
           <button
             onClick={() => setTab("CORES")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
               tab === "CORES"
                 ? "bg-cyan-500/25 text-cyan-300 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
@@ -125,7 +144,7 @@ export function DrydockModal({
             {hasAffordableCoreTech && (
               <span
                 aria-label="Upgrades available"
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.9)]"
+                className="h-2 w-2 shrink-0 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.9)]"
               />
             )}
           </button>
@@ -135,7 +154,7 @@ export function DrydockModal({
         <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-0.5 font-mono">
           {tab === "WEAPONS" ? (
             <>
-              <div className="text-[10px] font-bold tracking-widest text-amber-300/90">
+              <div className="text-xs font-bold tracking-wider text-amber-300/90">
                 PERMANENT HEAVY WEAPONS (GEMS + CORES)
               </div>
               {Object.values(WEAPON_ARMORY).map((spec) => {
@@ -151,13 +170,13 @@ export function DrydockModal({
                     className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2.5"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 sm:text-sm">
                         <span className="truncate">{spec.name}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-amber-300">
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-amber-300">
                           {maxed ? "MAX" : `LV ${rank}/${spec.maxRank}`}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-[10px] text-slate-400">
+                      <div className="mt-0.5 text-xs text-slate-400">
                         {spec.desc}
                       </div>
                     </div>
@@ -165,7 +184,7 @@ export function DrydockModal({
                     <button
                       disabled={maxed || !canAfford}
                       onClick={() => onBuyWeaponUpgrade?.(spec.id)}
-                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-right text-[10px] font-bold leading-tight transition ${
+                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-right text-xs font-bold leading-tight transition ${
                         maxed
                           ? "bg-cyan-950 text-cyan-300"
                           : canAfford
@@ -193,10 +212,10 @@ export function DrydockModal({
               {/* Ship Chassis Level Up */}
               <div className="flex items-center justify-between gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-950/80 p-3">
                 <div>
-                  <div className="text-xs font-bold text-fuchsia-300">
+                  <div className="text-xs font-bold text-fuchsia-300 sm:text-sm">
                     SHIP CHASSIS • LV {meta.shipLevel}
                   </div>
-                  <div className="mt-0.5 text-[10px] text-slate-400">
+                  <div className="mt-0.5 text-xs text-slate-400">
                     +20 Shield, +35 Start CR, +2 Upgrade Caps
                   </div>
                 </div>
@@ -215,7 +234,7 @@ export function DrydockModal({
 
               {/* Permanent Gem Upgrades */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-bold tracking-widest text-slate-400">
+                <div className="text-xs font-bold tracking-wider text-slate-400">
                   PERMANENT SYSTEMS
                 </div>
                 {Object.values(PERM_UPGRADES).map((spec) => {
@@ -228,20 +247,20 @@ export function DrydockModal({
                       className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200 sm:text-sm">
                           <span className="truncate">{spec.name}</span>
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-cyan-300">
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-cyan-300">
                             RK {rank}
                           </span>
                         </div>
-                        <div className="mt-0.5 text-[10px] text-slate-400">
+                        <div className="mt-0.5 text-xs text-slate-400">
                           {spec.desc}
                         </div>
                       </div>
                       <button
                         disabled={!canAfford}
                         onClick={() => onBuyPerm(spec.id)}
-                        className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                        className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                           canAfford
                             ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-[0.98]"
                             : "bg-slate-800 text-slate-500"
@@ -256,7 +275,7 @@ export function DrydockModal({
 
               {/* Hull Selector */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-bold tracking-widest text-slate-400">
+                <div className="text-xs font-bold tracking-wider text-slate-400">
                   HULL CONFIGURATION
                 </div>
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
@@ -272,10 +291,10 @@ export function DrydockModal({
                             : "border-slate-800 bg-slate-950/70 hover:border-slate-600"
                         }`}
                       >
-                        <div className="text-[11px] font-bold text-cyan-200">
+                        <div className="text-xs font-bold text-cyan-200">
                           {hull.name}
                         </div>
-                        <div className="mt-1 text-[9px] leading-snug text-slate-400">
+                        <div className="mt-1 text-xs leading-snug text-slate-400">
                           {hull.desc}
                         </div>
                       </button>
@@ -288,11 +307,11 @@ export function DrydockModal({
             <>
               {/* Passive Core Multiplier Banner */}
               <div className="rounded-xl border border-amber-500/35 bg-amber-950/30 p-3">
-                <div className="flex items-center justify-between text-xs font-bold text-amber-300">
+                <div className="flex items-center justify-between text-xs font-bold text-amber-300 sm:text-sm">
                   <span>BANKED QUANTUM CORES</span>
                   <span>{formatCompact(coresBank)} CORES</span>
                 </div>
-                <div className="mt-1 text-[10px] text-amber-200/80">
+                <div className="mt-1 text-xs text-amber-200/80">
                   Active Passive Bonus: +
                   {formatCompact(Math.round((damageMult - 1) * 100))}% DMG • +
                   {formatCompact(Math.round((creditMult - 1) * 100))}% CR
@@ -301,7 +320,7 @@ export function DrydockModal({
 
               {/* Spendable Quantum Tech Upgrades */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-bold tracking-widest text-slate-400">
+                <div className="text-xs font-bold tracking-wider text-slate-400">
                   ORDNANCE &amp; AUTOMATION LAB
                 </div>
                 {Object.values(QUANTUM_TECH).map((spec) => {
@@ -315,20 +334,20 @@ export function DrydockModal({
                       className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 sm:text-sm">
                           <span className="truncate">{spec.name}</span>
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-amber-300">
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-amber-300">
                             {maxed ? "MAX" : `RK ${rank}/${spec.maxRank}`}
                           </span>
                         </div>
-                        <div className="mt-0.5 text-[10px] text-slate-400">
+                        <div className="mt-0.5 text-xs text-slate-400">
                           {spec.desc}
                         </div>
                       </div>
                       <button
                         disabled={maxed || !canAfford}
                         onClick={() => onBuyQuantumTech?.(spec.id)}
-                        className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                        className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                           maxed
                             ? "bg-cyan-950 text-cyan-300"
                             : canAfford
@@ -346,19 +365,51 @@ export function DrydockModal({
           )}
         </div>
 
-        {/* Footer Actions */}
+        {/* Footer Actions: 3 exits in loss mode vs. next-round launch in victory mode */}
         <div className="mt-3 space-y-2 border-t border-slate-800 pt-3 font-mono">
-          <button
-            onClick={onNextRound}
-            className="font-display w-full rounded-xl bg-cyan-400 py-3 text-sm font-black tracking-widest text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98]"
-          >
-            LAUNCH ROUND {roundSummary.round + 1}
-          </button>
+          {isLossMode ? (
+            <>
+              {/* Exit 1: Buy & retry the failed round */}
+              <button
+                onClick={onRetry}
+                className="w-full rounded-xl bg-cyan-400 py-3 font-mono text-sm font-black tracking-wider text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98] sm:text-base"
+              >
+                RETRY ROUND {activeRound}
+              </button>
+
+              {/* Exits 2 & 3: Cancel back to post-mortem vs. give up (new game) */}
+              <div className="grid grid-cols-2 gap-2">
+                {onClose && (
+                  <button
+                    onClick={onClose}
+                    className="rounded-xl border border-slate-700 bg-slate-800/80 py-2 text-xs font-bold tracking-wider text-slate-200 transition hover:bg-slate-700 active:scale-[0.98]"
+                  >
+                    BACK TO REPORT
+                  </button>
+                )}
+                {onNewGame && (
+                  <button
+                    onClick={onNewGame}
+                    className="rounded-xl border border-rose-500/40 bg-rose-950/50 py-2 text-xs font-bold tracking-wider text-rose-200 transition hover:bg-rose-900/60 active:scale-[0.98]"
+                  >
+                    GIVE UP (NEW)
+                  </button>
+                )}
+              </div>
+            </>
+          ) : (
+            <button
+              onClick={onNextRound}
+              className="w-full rounded-xl bg-cyan-400 py-3 font-mono text-sm font-black tracking-wider text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98]"
+            >
+              LAUNCH ROUND {activeRound + 1}
+            </button>
+          )}
 
           <button
             disabled={!canPrestige}
             onClick={onPrestige}
-            className={`w-full rounded-xl border py-2 text-[11px] font-bold tracking-wider transition ${
+            className={`w-full rounded-xl border py-2 text-xs font-bold tracking-wider transition ${
               canPrestige
                 ? "border-purple-400/60 bg-purple-950/60 text-purple-200 hover:bg-purple-900/60 active:scale-[0.98]"
                 : "border-slate-800 bg-slate-950/60 text-slate-500"

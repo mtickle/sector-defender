@@ -42,11 +42,11 @@ export function GameOverModal({
     return coresBank >= getQuantumTechCost(spec.id, rank);
   });
 
-  const hasDrydockUpgrades =
-    hasAffordableWeapon || hasAffordableChassis || hasAffordableCoreTech;
+  // const hasDrydockUpgrades =
+  //   hasAffordableWeapon || hasAffordableChassis || hasAffordableCoreTech;
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
       <div className="flex max-h-[92dvh] w-full max-w-md flex-col rounded-2xl border border-rose-500/45 bg-slate-900/95 p-4 shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-2">

@@ -19,12 +19,6 @@ const HOTKEY_MAP = {
   4: "shield",
 };
 
-const [muted, setMuted] = useState(false);
-const [hud, setHud] = useState(() => simRef.current.getHudState());
-const [roundSummary, setRoundSummary] = useState(null);
-const [postMortem, setPostMortem] = useState(null);
-const [drydockOpen, setDrydockOpen] = useState(false);
-
 export function useSectorGame() {
   const [meta, setMeta] = useState(() => loadMeta());
   const audioRef = useRef(null);
@@ -41,15 +35,15 @@ export function useSectorGame() {
   const [hud, setHud] = useState(() => simRef.current.getHudState());
   const [roundSummary, setRoundSummary] = useState(null);
   const [postMortem, setPostMortem] = useState(null);
+  const [drydockOpen, setDrydockOpen] = useState(false);
 
   const syncHud = useCallback(() => {
-    if (simRef.current) {
-      setHud(simRef.current.getHudState());
-      // Keep live meta gem/core bank synced when picking up Supply Pods mid-round
-      if (simRef.current.meta && simRef.current.meta.gems !== meta.gems) {
-        const updated = saveMeta({ ...simRef.current.meta });
-        setMeta(updated);
-      }
+    const sim = simRef.current;
+    if (!sim) return;
+    setHud(sim.getHudState());
+    if (sim.meta && sim.meta.gems !== meta.gems) {
+      const updated = saveMeta({ ...sim.meta });
+      setMeta(updated);
     }
   }, [meta.gems]);
 
@@ -147,6 +141,7 @@ export function useSectorGame() {
       setMeta(freshMeta);
       setRoundSummary(null);
       setPostMortem(null);
+      setDrydockOpen(false);
       if (simRef.current) {
         simRef.current.lifetimeKillsByKind = {
           ...(freshMeta.lifetimeKillsByKind || {}),
@@ -238,6 +233,7 @@ export function useSectorGame() {
     nextRound: () => {
       const nextRoundNum = (roundSummary?.round || hud.round) + 1;
       setRoundSummary(null);
+      setDrydockOpen(false);
       simRef.current.startRound(nextRoundNum, meta, true);
       syncHud();
     },
@@ -246,6 +242,7 @@ export function useSectorGame() {
       const currentRound = postMortem?.round || hud.round;
       setPostMortem(null);
       setRoundSummary(null);
+      setDrydockOpen(false);
       simRef.current.startRound(currentRound, meta, true);
       syncHud();
     },
@@ -263,24 +260,9 @@ export function useSectorGame() {
       setMeta(nextMeta);
       setRoundSummary(null);
       setPostMortem(null);
+      setDrydockOpen(false);
       simRef.current.startRound(1, nextMeta, false);
       audioRef.current?.playLevelUp();
-      sim.onRoundComplete = (summary) => {
-        setMeta((prev) => {
-          const currentGems = sim.meta?.gems ?? prev.gems;
-          const updated = saveMeta({
-            ...prev,
-            gems: currentGems + summary.gemsEarned,
-            highestRound: Math.max(prev.highestRound || 1, summary.round + 1),
-            lifetimeKillsByKind: sim.getLifetimeKillsSnapshot(),
-          });
-          sim.meta = updated;
-          return updated;
-        });
-        setRoundSummary(summary);
-        setDrydockOpen(true);
-        syncHud();
-      };
       syncHud();
     },
   };
