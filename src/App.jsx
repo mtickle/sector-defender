@@ -9,8 +9,17 @@ import { useState } from "react";
 import { HelpModal } from "./components/HelpModal";
 
 export default function App() {
-  const { simRef, aiRef, meta, hud, muted, roundSummary, postMortem, actions } =
-    useSectorGame();
+  const {
+    simRef,
+    aiRef,
+    meta,
+    hud,
+    muted,
+    roundSummary,
+    postMortem,
+    drydockOpen,
+    actions,
+  } = useSectorGame();
   const [showHelp, setShowHelp] = useState(false);
 
   return (
@@ -34,6 +43,24 @@ export default function App() {
               : "border-cyan-500/35 shadow-[0_0_30px_rgba(6,182,212,0.12)]"
           }`}
         >
+          {/* Bottom-left: Prestige Rank */}
+          <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md border border-amber-400/35 bg-slate-950/80 px-2 py-0.5 font-mono text-xs font-bold text-amber-300 backdrop-blur-sm sm:bottom-2.5 sm:left-2.5 sm:text-sm">
+            P:{meta.prestigeCount ?? 0}
+          </div>
+
+          {/* Bottom-right: Active Mutator */}
+          {hud.mutator && hud.mutator.id !== "STANDARD" && (
+            <div
+              title={hud.mutator.desc}
+              className={`pointer-events-none absolute right-2 bottom-2 z-10 rounded-md border px-2 py-0.5 font-mono text-xs font-bold tracking-tight backdrop-blur-sm sm:right-2.5 sm:bottom-2.5 sm:text-sm ${
+                hud.isBonusMeteorRound
+                  ? "animate-pulse border-rose-400/60 bg-rose-950/85 text-rose-200"
+                  : "border-indigo-400/40 bg-slate-950/85 text-indigo-300"
+              }`}
+            >
+              {hud.mutator.name}
+            </div>
+          )}
           <SectorCanvas simRef={simRef} aiRef={aiRef} aiEnabled={true} />
           <EntityCodexDrawer killsByKind={hud.killsByKind} />
         </div>
@@ -41,7 +68,7 @@ export default function App() {
 
       <UpgradeDock hud={hud} onBuyUpgrade={actions.buyUpgrade} />
 
-      {roundSummary && (
+      {drydockOpen && roundSummary && (
         <DrydockModal
           roundSummary={roundSummary}
           meta={meta}
@@ -52,17 +79,20 @@ export default function App() {
           onSelectHull={actions.selectHull}
           onPrestige={actions.prestige}
           onNextRound={actions.nextRound}
+          onClose={actions.closeDrydock}
         />
       )}
 
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
 
-      {postMortem && (
+      {postMortem && !drydockOpen && (
         <GameOverModal
           postMortem={postMortem}
           meta={meta}
           onRetry={actions.retryRound}
           onPrestige={actions.prestige}
+          onOpenDrydock={() => actions.openDrydock(postMortem.round)}
+          onNewGame={actions.newGame}
         />
       )}
     </div>

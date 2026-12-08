@@ -22,6 +22,8 @@ export const CURRENCIES = {
   },
 };
 
+export const FIXED_DIFFICULTY_LEVEL = 5; // Default difficulty for new games, unless overridden by a saved meta
+
 export const ECONOMY_RULES = {
   storageKey: "sector_defender_meta_v2",
   startingDifficulty: 5,

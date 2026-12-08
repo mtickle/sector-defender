@@ -51,29 +51,31 @@ export function GameOverModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="font-mono text-[10px] font-bold tracking-[0.25em] text-rose-400">
+            <div className="font-mono text-sm font-bold tracking-wider text-rose-400">
               HULL INTEGRITY CRITICAL
             </div>
-            <h2 className="font-display text-xl font-black tracking-wide text-white">
+            <h2 className="font-mono text-xl font-black tracking-wide text-white">
               SECTOR LOST • RND {postMortem.round}
             </h2>
           </div>
 
-          <div className="text-right font-mono text-[11px] tabular-nums">
+          <div className="text-right font-mono text-sm tabular-nums">
             <div className="font-bold text-cyan-300">
               {formatCompact(postMortem.score)} PTS
             </div>
-            <div className="text-[10px] text-slate-400">
-              {formatCompact(meta?.gems || 0)} GEMS • {formatCompact(coresBank)}{" "}
-              CORES
+            <div className="text-sm text-slate-400">
+              {formatCompact(meta?.gems || 0)} GEMS
+            </div>
+            <div className="text-sm text-slate-400">
+              {formatCompact(coresBank)} CORES
             </div>
           </div>
         </div>
 
         {/* Combat Post-Mortem Grid */}
-        <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-slate-950/80 p-3 font-mono text-xs tabular-nums">
+        <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-slate-800 bg-slate-950/80 p-3 font-mono text-sm tabular-nums">
           <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
+            <div className="text-sm tracking-wider text-slate-400">
               HOSTILES DESTROYED
             </div>
             <div className="mt-0.5 font-bold text-slate-100">
@@ -81,7 +83,7 @@ export function GameOverModal({
             </div>
           </div>
           <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
+            <div className="text-sm tracking-wider text-slate-400">
               CREDITS EARNED
             </div>
             <div className="mt-0.5 font-bold text-emerald-400">
@@ -89,7 +91,7 @@ export function GameOverModal({
             </div>
           </div>
           <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
+            <div className="text-sm tracking-wider text-slate-400">
               RAILGUN ACCURACY
             </div>
             <div className="mt-0.5 font-bold text-sky-300">
@@ -97,7 +99,7 @@ export function GameOverModal({
             </div>
           </div>
           <div>
-            <div className="text-[9px] tracking-wider text-slate-400">
+            <div className="text-sm tracking-wider text-slate-400">
               TRIAGE EFFICIENCY
             </div>
             <div className="mt-0.5 font-bold text-amber-300">
@@ -111,29 +113,22 @@ export function GameOverModal({
           {onOpenDrydock && (
             <button
               onClick={onOpenDrydock}
-              className="relative flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/60 bg-amber-950/50 py-2.5 text-xs font-bold tracking-wider text-amber-200 transition hover:bg-amber-900/50 active:scale-[0.98]"
+              className="relative flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/60 bg-amber-950/50 py-2.5 text-sm font-bold tracking-wider text-amber-200 transition hover:bg-amber-900/50 active:scale-[0.98]"
             >
               <span>OPEN DRYDOCK &amp; ARMORY</span>
-              {hasDrydockUpgrades && (
+              {/* {hasDrydockUpgrades && (
                 <span
                   aria-label="Upgrades available"
-                  className="h-2 w-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)] animate-pulse"
+                  className="h-2.5 w-2.5 animate-pulse rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)]"
                 />
-              )}
+              )} */}
             </button>
           )}
 
           <button
-            onClick={onRetry}
-            className="font-display w-full rounded-xl bg-cyan-400 py-3 text-sm font-black tracking-widest text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98]"
-          >
-            RETRY ROUND {postMortem.round}
-          </button>
-
-          <button
             disabled={!canPrestige}
             onClick={onPrestige}
-            className={`w-full rounded-xl border py-2 text-[11px] font-bold tracking-wider transition ${
+            className={`w-full rounded-xl border py-2 text-sm font-bold tracking-wider transition ${
               canPrestige
                 ? "border-purple-400/60 bg-purple-950/60 text-purple-200 hover:bg-purple-900/60 active:scale-[0.98]"
                 : "border-slate-800 bg-slate-950/60 text-slate-500"
@@ -144,14 +139,25 @@ export function GameOverModal({
               : `PRESTIGE LOCKED (NEED 5 CORES • ${pendingCores}/5)`}
           </button>
 
-          {onNewGame && (
+          {/* Example 75% / 25% split row */}
+          <div className="grid grid-cols-4 gap-2">
             <button
-              onClick={onNewGame}
-              className="w-full rounded-xl border border-slate-800 bg-slate-950/70 py-1.5 text-[10px] font-bold tracking-wider text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300"
+              onClick={onRetry}
+              className="col-span-3 rounded-xl bg-cyan-400 py-3 font-mono text-base font-black tracking-wider text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98] sm:text-lg"
             >
-              NEW GAME (HARD RESET)
+              RETRY ROUND {postMortem.round}
             </button>
-          )}
+
+            {onNewGame && (
+              <button
+                onClick={onNewGame}
+                title="Wipe all progress and start a fresh run"
+                className="col-span-1 rounded-xl border border-slate-800 bg-slate-950/70 px-2 py-3 text-xs font-bold tracking-wider text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300 active:scale-[0.98]"
+              >
+                NEW
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

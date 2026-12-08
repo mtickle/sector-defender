@@ -1,12 +1,11 @@
 import { useState, useEffect } from "react";
-import { getDifficultyTuning } from "../engine/MetaProgression";
+import { FIXED_DIFFICULTY_LEVEL } from "../engine/GameBalanceConfig";
 import { formatCompact } from "../utils/formatters";
 
 export function TopTelemetryHud({
   hud,
   meta,
   muted,
-  onChangeDifficulty,
   onToggleMute,
   onNewGame,
   onOpenHelp,
@@ -29,20 +28,12 @@ export function TopTelemetryHud({
   };
 
   const shieldPct = Math.round((hud.shield / Math.max(1, hud.maxShield)) * 100);
-  const diff = getDifficultyTuning(meta.difficulty ?? 5);
-  const badgeTone =
-    diff.level === 0
-      ? "border-emerald-500/40 text-emerald-300"
-      : diff.level <= 7
-      ? "border-sky-500/40 text-sky-300"
-      : diff.level <= 14
-      ? "border-amber-500/50 text-amber-300"
-      : "border-rose-500/70 text-rose-400";
+  const progressPct = Math.max(0, Math.min(100, Number(hud.roundPct ?? 0)));
 
   return (
-    <header className="relative z-10 mx-auto w-full max-w-2xl px-2.5 pt-2">
+    <header className="relative z-10 mx-auto w-full max-w-2xl px-2.5 pt-2 sm:px-3">
       <div
-        className={`rounded-xl border px-2.5 py-2 backdrop-blur-md transition-colors ${
+        className={`rounded-xl border px-2.5 py-2 backdrop-blur-md transition-colors sm:px-3 ${
           hud.isBonusMeteorRound
             ? "border-rose-500/50 bg-rose-950/85"
             : "border-cyan-500/25 bg-slate-950/85"
@@ -68,68 +59,61 @@ export function TopTelemetryHud({
           />
           <StatCell
             label="CMB"
-            value={`${hud.combo.toFixed(1)}x`}
+            value={`${Number(hud.combo ?? 1).toFixed(1)}x`}
             color="text-amber-400"
             align="right"
           />
         </div>
 
-        {/* Row 2: Difficulty Slider, Compact Shield, Audio & New Game */}
-        <div className="mt-1.5 flex items-center justify-between gap-1.5 border-t border-slate-800/80 pt-1.5 font-mono text-[10px] tabular-nums">
-          <div
-            title={`DIFF ${diff.level} (${diff.label}) • HP ${diff.hpMult}x • SPD ${diff.speedMult}x • DMG ${diff.damageTakenMult}x`}
-            className={`flex shrink-0 items-center gap-1 rounded-md border bg-slate-950/90 px-1.5 py-0.5 ${badgeTone}`}
-          >
-            <button
-              disabled={diff.level <= 0}
-              onClick={() => onChangeDifficulty?.(diff.level - 1)}
-              className="px-0.5 font-bold hover:text-white disabled:opacity-35"
-              aria-label="Decrease difficulty"
-            >
-              −
-            </button>
-            <span className="font-bold tracking-tight whitespace-nowrap">
-              DIFF {diff.level}
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={20}
-              step={1}
-              value={diff.level}
-              onChange={(e) => onChangeDifficulty?.(Number(e.target.value))}
-              className="h-1 w-10 cursor-pointer accent-rose-400 sm:w-16"
-            />
-            <button
-              disabled={diff.level >= 20}
-              onClick={() => onChangeDifficulty?.(diff.level + 1)}
-              className="px-0.5 font-bold hover:text-white disabled:opacity-35"
-              aria-label="Increase difficulty"
-            >
-              +
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
+        {/* Row 2: Shield, Quota/Timer Gauge & Utility Controls */}
+        <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5 font-mono text-xs tabular-nums sm:text-sm">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
             <span
-              className={`whitespace-nowrap font-bold ${
+              title={`Difficulty pegged at ${FIXED_DIFFICULTY_LEVEL}`}
+              className={`shrink-0 whitespace-nowrap font-bold ${
                 hud.isBonusMeteorRound
                   ? "text-rose-200"
                   : shieldPct < 30
-                  ? "text-rose-400 animate-pulse"
+                  ? "animate-pulse text-rose-400"
                   : "text-sky-300"
               }`}
             >
               {hud.isBonusMeteorRound
-                ? "INVULNERABLE"
+                ? "INVULN"
                 : `SHD ${formatCompact(hud.shield)}/${formatCompact(
                     hud.maxShield
                   )}`}
             </span>
 
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span
+                className={`shrink-0 whitespace-nowrap font-bold ${
+                  hud.isBonusMeteorRound ? "text-rose-200" : "text-cyan-200"
+                }`}
+              >
+                {hud.isBonusMeteorRound
+                  ? `TMR ${Number(hud.bonusTimer ?? 0).toFixed(1)}s`
+                  : `QTA ${formatCompact(hud.roundKills)}/${formatCompact(
+                      hud.roundKillTarget
+                    )}`}
+              </span>
+              <div className="h-1.5 min-w-[28px] flex-1 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className={`h-full transition-all duration-150 ${
+                    hud.isBonusMeteorRound
+                      ? "bg-gradient-to-r from-rose-500 to-amber-400"
+                      : "bg-gradient-to-r from-cyan-400 to-fuchsia-400"
+                  }`}
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               onClick={onToggleMute}
-              className="inline-flex items-center rounded-md border border-slate-700/80 bg-slate-950/90 px-1.5 py-0.5 text-[10px] text-slate-300 transition hover:border-slate-500"
+              className="inline-flex items-center rounded-md border border-slate-700/80 bg-slate-950/90 px-1.5 py-0.5 text-xs text-slate-300 transition hover:border-slate-500 sm:px-2 sm:text-sm"
               aria-label="Toggle audio"
             >
               {muted ? "🔇" : "🔊"}
@@ -137,7 +121,7 @@ export function TopTelemetryHud({
 
             <button
               onClick={onOpenHelp}
-              className="inline-flex items-center rounded-md border border-cyan-500/40 bg-slate-950/90 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 transition hover:border-cyan-400 hover:text-white"
+              className="inline-flex items-center rounded-md border border-cyan-500/40 bg-slate-950/90 px-1.5 py-0.5 text-xs font-bold text-cyan-300 transition hover:border-cyan-400 hover:text-white sm:px-2 sm:text-sm"
               aria-label="Open field manual"
             >
               ?
@@ -146,55 +130,15 @@ export function TopTelemetryHud({
             <button
               onClick={handleNewGameClick}
               title="Wipe all progress and start a fresh run"
-              className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9px] font-bold tracking-wider whitespace-nowrap transition ${
+              className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-xs font-bold tracking-tight whitespace-nowrap transition sm:px-2 sm:text-sm ${
                 confirmReset
-                  ? "border-rose-500 bg-rose-600/30 text-rose-200 animate-pulse"
+                  ? "animate-pulse border-rose-500 bg-rose-600/30 text-rose-200"
                   : "border-slate-700/80 bg-slate-950/90 text-slate-400 hover:border-rose-500/50 hover:text-rose-300"
               }`}
             >
               {confirmReset ? "RESET?" : "NEW"}
             </button>
           </div>
-        </div>
-
-        {/* Row 3: Quota Progress Bar & Active Mutator */}
-        <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5 font-mono text-[10px] tabular-nums">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span
-              className={`shrink-0 font-bold whitespace-nowrap ${
-                hud.isBonusMeteorRound ? "text-rose-200" : "text-cyan-200"
-              }`}
-            >
-              {hud.isBonusMeteorRound
-                ? `TIMER: ${hud.bonusTimer.toFixed(1)}s`
-                : `QUOTA: ${formatCompact(hud.roundKills)}/${formatCompact(
-                    hud.roundKillTarget
-                  )}`}
-            </span>
-            <div className="h-1.5 min-w-[40px] flex-1 overflow-hidden rounded-full bg-slate-800">
-              <div
-                className={`h-full transition-all duration-150 ${
-                  hud.isBonusMeteorRound
-                    ? "bg-gradient-to-r from-rose-500 to-amber-400"
-                    : "bg-gradient-to-r from-cyan-400 to-fuchsia-400"
-                }`}
-                style={{ width: `${hud.roundPct}%` }}
-              />
-            </div>
-          </div>
-
-          {hud.mutator && (
-            <span
-              title={hud.mutator.desc}
-              className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9px] font-bold tracking-wider whitespace-nowrap ${
-                hud.isBonusMeteorRound
-                  ? "border-rose-400/60 bg-rose-900/75 text-rose-200 animate-pulse"
-                  : "border-indigo-400/35 bg-indigo-950/75 text-indigo-300"
-              }`}
-            >
-              {hud.mutator.name}
-            </span>
-          )}
         </div>
       </div>
     </header>
@@ -213,31 +157,11 @@ function StatCell({ label, value, color, align = "left" }) {
     <div
       className={`flex shrink-0 items-baseline gap-0.5 sm:gap-1 ${alignClass}`}
     >
-      <span className="text-sm tracking-tight text-slate-400 ">{label}:</span>
-      <span className={`font-mono text-sm font-bold tabular-nums  ${color}`}>
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function StatCellWide({ label, value, color, align = "left" }) {
-  const alignClass =
-    align === "center"
-      ? "text-center"
-      : align === "right"
-      ? "text-right"
-      : "text-left";
-
-  return (
-    <div
-      className={`flex shrink-0 items-baseline gap-0.5 sm:gap-1 ${alignClass}`}
-    >
-      <span className="text-[9px] tracking-tight text-slate-400 sm:text-[10px] sm:tracking-wider">
+      <span className="text-xs tracking-tight text-slate-400 sm:text-sm">
         {label}:
       </span>
       <span
-        className={`font-mono text-[11px] font-bold tabular-nums sm:text-sm ${color}`}
+        className={`font-mono text-xs font-bold tabular-nums sm:text-sm ${color}`}
       >
         {value}
       </span>

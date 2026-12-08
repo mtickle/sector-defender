@@ -19,6 +19,12 @@ const HOTKEY_MAP = {
   4: "shield",
 };
 
+const [muted, setMuted] = useState(false);
+const [hud, setHud] = useState(() => simRef.current.getHudState());
+const [roundSummary, setRoundSummary] = useState(null);
+const [postMortem, setPostMortem] = useState(null);
+const [drydockOpen, setDrydockOpen] = useState(false);
+
 export function useSectorGame() {
   const [meta, setMeta] = useState(() => loadMeta());
   const audioRef = useRef(null);
@@ -63,6 +69,7 @@ export function useSectorGame() {
         return updated;
       });
       setRoundSummary(summary);
+      setDrydockOpen(true);
       syncHud();
     };
 
@@ -113,6 +120,26 @@ export function useSectorGame() {
         return nextMeta;
       });
       syncHud();
+    },
+
+    openDrydock: (round) => {
+      const targetRound = round ?? postMortem?.round ?? hud.round;
+      setRoundSummary(
+        (prev) =>
+          prev ?? {
+            round: targetRound,
+            kills: postMortem?.kills ?? 0,
+            target: hud.roundKillTarget ?? 0,
+            score: postMortem?.score ?? 0,
+            gemsEarned: 0,
+            fromLoss: Boolean(postMortem),
+          }
+      );
+      setDrydockOpen(true);
+    },
+
+    closeDrydock: () => {
+      setDrydockOpen(false);
     },
 
     newGame: () => {
@@ -238,6 +265,22 @@ export function useSectorGame() {
       setPostMortem(null);
       simRef.current.startRound(1, nextMeta, false);
       audioRef.current?.playLevelUp();
+      sim.onRoundComplete = (summary) => {
+        setMeta((prev) => {
+          const currentGems = sim.meta?.gems ?? prev.gems;
+          const updated = saveMeta({
+            ...prev,
+            gems: currentGems + summary.gemsEarned,
+            highestRound: Math.max(prev.highestRound || 1, summary.round + 1),
+            lifetimeKillsByKind: sim.getLifetimeKillsSnapshot(),
+          });
+          sim.meta = updated;
+          return updated;
+        });
+        setRoundSummary(summary);
+        setDrydockOpen(true);
+        syncHud();
+      };
       syncHud();
     },
   };
@@ -250,6 +293,7 @@ export function useSectorGame() {
     muted,
     roundSummary,
     postMortem,
+    drydockOpen,
     actions,
   };
 }

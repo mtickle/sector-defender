@@ -9,8 +9,8 @@ const CORE_UPGRADES = [
 
 const EQUIPPED_WEAPONS = [
   { key: "multiGun", label: "GUN" },
-  { key: "missiles", label: "SEEK" },
-  { key: "patriot", label: "PAT" },
+  { key: "missiles", label: "SEEKERS" },
+  { key: "patriot", label: "INT" },
   { key: "tesla", label: "ARC" },
 ];
 
@@ -40,8 +40,10 @@ export function UpgradeDock({ hud, onBuyUpgrade }) {
                   : "border-slate-800/80 bg-slate-950/75 text-slate-500"
               }`}
             >
-              <span className="font-bold">{label}</span>
-              <span className="truncate font-semibold">{w?.stat || "OFF"}</span>
+              <span className="font-bold text-sm">{label}</span>
+              <span className="truncate font-semibold text-sm">
+                {w?.stat || "OFF"}
+              </span>
             </div>
           );
         })}
@@ -81,12 +83,12 @@ function UpgradeCard({ title, upgrade, credits, disabled, onBuy }) {
       }`}
     >
       <div className="flex items-center justify-between gap-1 text-[10px] whitespace-nowrap">
-        <span className="font-bold text-slate-200">{title}</span>
-        <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-[9px] text-cyan-300">
+        <span className="font-bold text-slate-200 text-sm">{title}</span>
+        <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 text-sm text-cyan-300">
           {upgrade.maxed ? "MAX" : `LV ${upgrade.level}/${upgrade.maxLevel}`}
         </span>
       </div>
-      <div className="mt-1 flex items-center justify-between gap-1 text-xs tabular-nums whitespace-nowrap">
+      <div className="mt-1 flex items-center justify-between gap-1 text-sm tabular-nums whitespace-nowrap">
         <span className="font-semibold text-sky-300">
           {formatStatReadout(upgrade.stat)}
         </span>
