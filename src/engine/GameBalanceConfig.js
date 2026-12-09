@@ -56,6 +56,7 @@ export const SHIP_CHASSIS_CONFIG = {
     multiGun: 3,
     missiles: 5,
     patriot: 5,
+    tesla: 5,
   },
 };
 
@@ -159,6 +160,19 @@ export const WEAPON_ARMORY = {
       { gems: 640, cores: 36, label: "5 INT" },
     ],
   },
+  tesla: {
+    id: "tesla",
+    name: "ELECTRIC ARC",
+    desc: "Chain lightning arcs",
+    maxRank: 5,
+    tiers: [
+      { gems: 150, cores: 0, label: "1x ARC" },
+      { gems: 205, cores: 5, label: "2x ARC" },
+      { gems: 400, cores: 15, label: "3x ARC" },
+      { gems: 480, cores: 22, label: "4x ARC" },
+      { gems: 750, cores: 35, label: "5x ARC" },
+    ],
+  },
 };
 
 export const QUANTUM_TECH = {
@@ -174,10 +188,19 @@ export const QUANTUM_TECH = {
   auxPatriot: {
     id: "auxPatriot",
     name: "INTERCEPTOR BATTERY",
-    desc: "+2 Interceptor shots / salvo",
+    desc: "+2 Interceptor shots / salvo / rank",
     currency: "QUANTUM_CORES",
     maxRank: 3,
     baseCost: 20,
+    costMult: 4,
+  },
+  teslaChain: {
+    id: "teslaChain",
+    name: "ARC OVERDRIVE",
+    desc: "+2 targets & +25px range / rank",
+    currency: "QUANTUM_CORES",
+    maxRank: 3,
+    baseCost: 30,
     costMult: 4,
   },
   autoUpgrader: {

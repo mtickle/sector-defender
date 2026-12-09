@@ -89,7 +89,7 @@ export function useSectorGame() {
   useEffect(() => {
     const onKeyDown = (e) => {
       const sim = simRef.current;
-      if (!sim || roundSummary || postMortem) return;
+      if (!sim || sim.paused || roundSummary || postMortem) return;
 
       const upgradeKey = HOTKEY_MAP[e.key];
       if (upgradeKey) {
@@ -113,6 +113,13 @@ export function useSectorGame() {
         if (simRef.current) simRef.current.meta = nextMeta;
         return nextMeta;
       });
+      syncHud();
+    },
+
+    setPaused: (paused) => {
+      if (simRef.current) {
+        simRef.current.paused = Boolean(paused);
+      }
       syncHud();
     },
 

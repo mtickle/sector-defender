@@ -338,6 +338,8 @@ export function updateWaveSpawning(sim, dt) {
     spawnBossDreadnought(sim);
   }
 
+  const interceptorsActive = (sim.upgrades?.patriot || 0) > 0;
+
   const remainingQuota = Math.max(0, sim.roundKillTarget - sim.roundKills);
   if (remainingQuota <= 0 && (!sim.isBossRound || sim.bossDefeated)) {
     sim.spawningHalted = true;
@@ -379,6 +381,7 @@ export function updateWaveSpawning(sim, dt) {
 }
 
 export function updateEntitiesAndBolts(sim, dt) {
+  const interceptorsActive = (sim.upgrades?.patriot || 0) > 0;
   const scale = getArenaScale(sim);
   const cx = sim.width / 2;
   const cy = sim.height / 2;
@@ -455,7 +458,7 @@ export function updateEntitiesAndBolts(sim, dt) {
       ent.rot = Math.atan2(dy, dx);
 
       ent.fireTimer -= dt;
-      if (ent.fireTimer <= 0) {
+      if (interceptorsActive && ent.fireTimer <= 0) {
         ent.fireTimer =
           Math.max(0.75, 1.5 - sim.round * 0.04) * diff.enemyFireCooldownMult;
         const aim = Math.atan2(dy, dx);
@@ -494,7 +497,7 @@ export function updateEntitiesAndBolts(sim, dt) {
       const maxEngageRange =
         Math.min(sim.width, sim.height) * (diff.level >= 14 ? 0.48 : 0.4);
       ent.fireTimer -= dt;
-      if (ent.fireTimer <= 0 && dist < maxEngageRange) {
+      if (interceptorsActive && ent.fireTimer <= 0 && dist < maxEngageRange) {
         ent.fireTimer =
           Math.max(1.1, 2.7 - sim.round * 0.1) * diff.enemyFireCooldownMult;
         const boltSpeed =

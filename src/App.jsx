@@ -22,6 +22,11 @@ export default function App() {
   } = useSectorGame();
   const [showHelp, setShowHelp] = useState(false);
 
+  const handleToggleHelp = (nextOpen) => {
+    setShowHelp(nextOpen);
+    actions.setPaused(nextOpen);
+  };
+
   return (
     <div className="relative flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-slate-950 text-slate-100 select-none">
       <TopTelemetryHud
@@ -31,7 +36,7 @@ export default function App() {
         onChangeDifficulty={actions.setDifficulty}
         onToggleMute={actions.toggleMute}
         onNewGame={actions.newGame}
-        onOpenHelp={() => setShowHelp(true)}
+        onOpenHelp={() => handleToggleHelp(true)}
       />
 
       {/* Framed 1:1 Square Playfield */}
@@ -88,7 +93,7 @@ export default function App() {
         />
       )}
 
-      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
+      {showHelp && <HelpModal onClose={() => handleToggleHelp(false)} />}
 
       {postMortem && !drydockOpen && (
         <GameOverModal

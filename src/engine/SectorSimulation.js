@@ -1,6 +1,12 @@
 import {
+  ECONOMY_RULES,
+  SHIP_CHASSIS_CONFIG,
+  TACTICAL_UPGRADES,
+  PERM_UPGRADES,
   HULL_PROFILES,
   loadMeta,
+  saveMeta,
+  getTacticalUpgradeCost,
   getPrestigeMultipliers,
   getDifficultyTuning,
   createEmptyKillLedger,
@@ -25,6 +31,7 @@ export class SectorSimulation {
     this.width = 800;
     this.height = 800;
     this.nextId = 1;
+    this.paused = false;
     this.onRoundComplete = null;
     this.onGameOver = null;
     this.runCreditsEarned = 0;
@@ -41,14 +48,22 @@ export class SectorSimulation {
   }
 
   getDifficulty() {
-    return getDifficultyTuning(this.meta?.difficulty ?? 5);
+    return getDifficultyTuning(
+      this.meta?.difficulty ?? ECONOMY_RULES.startingDifficulty
+    );
   }
 
   getPendingQuantumCores() {
-    const fromCr = Math.floor(Math.pow(this.runCreditsEarned / 140, 0.78));
+    const fromCr = Math.floor(
+      Math.pow(
+        this.runCreditsEarned / ECONOMY_RULES.coreCreditDivisor,
+        ECONOMY_RULES.coreCreditExponent
+      )
+    );
     const fromRounds = Math.max(
       0,
-      (this.round - 1) * 2 + (this.roundComplete ? 2 : 0)
+      (this.round - 1) * ECONOMY_RULES.coresPerClearedRound +
+        (this.roundComplete ? ECONOMY_RULES.coresPerClearedRound : 0)
     );
     return fromCr + fromRounds;
   }
@@ -66,25 +81,29 @@ export class SectorSimulation {
 
     if (!this.upgrades) return;
     this.upgrades.multiGun = Math.min(
-      BASE_MAX_LEVELS.multiGun ?? 3,
+      SHIP_CHASSIS_CONFIG.baseMaxLevels.multiGun ??
+        BASE_MAX_LEVELS.multiGun ??
+        3,
       (permWeapons.multiGun || 0) + (hull.bonuses.multiGun || 0)
     );
     this.upgrades.missiles = Math.min(
-      BASE_MAX_LEVELS.missiles ?? 5,
+      SHIP_CHASSIS_CONFIG.baseMaxLevels.missiles ??
+        BASE_MAX_LEVELS.missiles ??
+        5,
       (permWeapons.missiles || 0) + (hull.bonuses.missiles || 0)
     );
     this.upgrades.tesla = Math.min(
-      BASE_MAX_LEVELS.tesla ?? 5,
+      SHIP_CHASSIS_CONFIG.baseMaxLevels.tesla ?? BASE_MAX_LEVELS.tesla ?? 5,
       (permWeapons.tesla || 0) + (hull.bonuses.tesla || 0)
     );
     this.upgrades.patriot = Math.min(
-      BASE_MAX_LEVELS.patriot ?? 5,
+      SHIP_CHASSIS_CONFIG.baseMaxLevels.patriot ?? BASE_MAX_LEVELS.patriot ?? 5,
       (permWeapons.patriot || 0) + (hull.bonuses.patriot || 0)
     );
   }
 
   collectSupplyPodAt(x, y) {
-    if (this.gameOver || this.roundComplete) return false;
+    if (this.paused || this.gameOver || this.roundComplete) return false;
     for (const ent of this.entities) {
       if (ent.dead || ent.kind !== "SUPPLY_POD") continue;
       const tapRadius = (ent.radius || 14) + 32;
@@ -109,6 +128,7 @@ export class SectorSimulation {
         if (ent.rewardType === "GEMS") {
           if (this.meta) {
             this.meta.gems = (this.meta.gems || 0) + ent.rewardAmount;
+            saveMeta(this.meta);
           }
           this._spawnFloatingText(
             ent.x,
@@ -137,13 +157,14 @@ export class SectorSimulation {
     this.meta = meta;
     this.round = roundNumber;
 
-    // Every 5th level is a 10-second Red Alert Credit-Only Meteor Shower
-    this.isBonusMeteorRound = roundNumber % 5 === 0;
-    this.bonusDuration = 10.0;
+    // Periodic Red Alert Credit-Only Meteor Shower
+    const interval = ECONOMY_RULES.bonusMeteorRoundInterval || 5;
+    this.isBonusMeteorRound = roundNumber % interval === 0;
+    this.bonusDuration = ECONOMY_RULES.bonusMeteorDurationSeconds || 10.0;
     this.bonusTimer = this.isBonusMeteorRound ? this.bonusDuration : 0;
     this.bonusBannerTimer = this.isBonusMeteorRound ? 2.4 : 0;
 
-    // Boss Dreadnoughts appear on rounds 3, 8, 13... (or non-bonus milestones)
+    // Boss Dreadnoughts appear on rounds 3, 8, 13...
     this.isBossRound =
       !this.isBonusMeteorRound && roundNumber >= 3 && roundNumber % 5 === 3;
     this.bossSpawned = false;
@@ -176,14 +197,16 @@ export class SectorSimulation {
       ? {
           id: "RED_ALERT_BONUS",
           name: "RED ALERT • METEOR SHOWER",
-          desc: "10s non-lethal meteor storm for bonus Credits!",
+          desc: `${this.bonusDuration}s non-lethal meteor storm for bonus Credits!`,
         }
       : rollRoundMutator(roundNumber);
 
     if (!preserveLoadout || !this.upgrades) {
       this.score = 0;
       this.runCreditsEarned = 0;
-      this.credits = (shipLvl - 1) * 35 + (perm.startingCr || 0) * 50;
+      this.credits =
+        (shipLvl - 1) * SHIP_CHASSIS_CONFIG.startingCreditsPerLevel +
+        (perm.startingCr || 0) * PERM_UPGRADES.startingCr.creditsPerRank;
       this.upgrades = {
         fireRate: Math.floor((shipLvl - 1) / 3),
         damage: Math.floor((shipLvl - 1) / 2),
@@ -220,7 +243,7 @@ export class SectorSimulation {
     this.teslaCooldown = 1.0;
     this.patriotCooldown = 0.6;
     this.empCooldown = 0;
-    this.empMaxCooldown = 14;
+    this.empMaxCooldown = ECONOMY_RULES.empCooldownSeconds || 14;
     this.hitFlash = 0;
     this.hitAngle = 0;
     this.screenShake = this.isBonusMeteorRound ? 8 : 0;
@@ -272,9 +295,17 @@ export class SectorSimulation {
   getMaxShield() {
     const lvl = this.upgrades.shield;
     const shipLvl = this.meta?.shipLevel || 1;
-    const permArmor = (this.meta?.permanentUpgrades?.chassisArmor || 0) * 25;
+    const permArmor =
+      (this.meta?.permanentUpgrades?.chassisArmor || 0) *
+      PERM_UPGRADES.chassisArmor.shieldPerRank;
     const mult = this.hullProfile?.bonuses?.shieldMult || 1.0;
-    return Math.round((100 + (shipLvl - 1) * 20 + permArmor + lvl * 35) * mult);
+    return Math.round(
+      (100 +
+        (shipLvl - 1) * SHIP_CHASSIS_CONFIG.shieldPerLevel +
+        permArmor +
+        lvl * 35) *
+        mult
+    );
   }
 
   getBulletSpeed() {
@@ -290,7 +321,8 @@ export class SectorSimulation {
   }
 
   getMaxLevel(key) {
-    const base = BASE_MAX_LEVELS[key] ?? 99;
+    const base =
+      SHIP_CHASSIS_CONFIG.baseMaxLevels[key] ?? BASE_MAX_LEVELS[key] ?? 99;
     if (
       key === "multiGun" ||
       key === "missiles" ||
@@ -299,8 +331,12 @@ export class SectorSimulation {
     ) {
       return base;
     }
-    const shipBonus = Math.max(0, (this.meta?.shipLevel || 1) - 1) * 2;
-    const prestigeBonus = (this.meta?.prestigeCount || 0) * 3;
+    const shipBonus =
+      Math.max(0, (this.meta?.shipLevel || 1) - 1) *
+      SHIP_CHASSIS_CONFIG.tacticalCapBonusPerLevel;
+    const prestigeBonus =
+      (this.meta?.prestigeCount || 0) *
+      SHIP_CHASSIS_CONFIG.prestigeCapBonusPerRank;
     return base + shipBonus + prestigeBonus;
   }
 
@@ -309,25 +345,11 @@ export class SectorSimulation {
   }
 
   getUpgradeCost(key) {
-    const base = {
-      fireRate: 65,
-      damage: 70,
-      turnSpeed: 55,
-      shield: 60,
-    }[key];
-    if (!base) return Infinity;
-    const lvl = this.upgrades[key] || 0;
-    return Math.round(base * Math.pow(1.54, lvl));
+    return getTacticalUpgradeCost(key, this.upgrades[key] || 0);
   }
 
   buyUpgrade(key, silent = false) {
-    // Only the 4 tactical chassis stats are bought with in-run Credits
-    if (
-      key === "multiGun" ||
-      key === "missiles" ||
-      key === "tesla" ||
-      key === "patriot"
-    ) {
+    if (!(key in TACTICAL_UPGRADES)) {
       return false;
     }
 
@@ -346,7 +368,10 @@ export class SectorSimulation {
     this.upgrades[key] += 1;
 
     if (key === "shield") {
-      this.shield = Math.min(this.getMaxShield(), this.shield + 45);
+      this.shield = Math.min(
+        this.getMaxShield(),
+        this.shield + (TACTICAL_UPGRADES.shield.healOnBuy || 45)
+      );
     }
 
     if (!silent) {
@@ -354,7 +379,7 @@ export class SectorSimulation {
       this._spawnFloatingText(
         this.width / 2,
         this.height / 2 - 40,
-        `${key.toUpperCase()} LV ${this.upgrades[key]}`,
+        `${TACTICAL_UPGRADES[key].title} LV ${this.upgrades[key]}`,
         "#34d399"
       );
     }
@@ -362,7 +387,7 @@ export class SectorSimulation {
   }
 
   applyCommand({ aimAngle, fire, triggerEmp }, dt) {
-    if (this.gameOver || this.roundComplete) return;
+    if (this.paused || this.gameOver || this.roundComplete) return;
 
     if (typeof aimAngle === "number" && Number.isFinite(aimAngle)) {
       let diff = aimAngle - this.turretAngle;
@@ -387,6 +412,7 @@ export class SectorSimulation {
   }
 
   step(dt) {
+    if (this.paused) return;
     const clampedDt = Math.min(dt, 0.05);
 
     if (this.fireCooldown > 0) this.fireCooldown -= clampedDt;
@@ -452,7 +478,7 @@ export class SectorSimulation {
       }
     }
 
-    // Autonomous Patriot Anti-Ballistic Battery
+    // Autonomous Interceptor Anti-Ballistic Battery
     if ((this.upgrades.patriot || 0) > 0) {
       this.patriotCooldown -= clampedDt;
       if (this.patriotCooldown <= 0 && this.enemyBolts.length > 0) {
@@ -464,7 +490,7 @@ export class SectorSimulation {
       }
     }
 
-    // Autonomous Point-Defense Tesla Coil
+    // Autonomous Point-Defense Electric Arc Coil
     if (this.upgrades.tesla > 0) {
       this.teslaCooldown -= clampedDt;
       if (this.teslaCooldown <= 0 && this.entities.length > 0) {
@@ -485,7 +511,7 @@ export class SectorSimulation {
     this.enemyBolts = this.enemyBolts.filter((eb) => !eb.dead);
     this.entities = this.entities.filter((e) => !e.dead);
 
-    // Bonus Meteor Shower completion check (ends cleanly after 10s)
+    // Bonus Meteor Shower completion check
     if (this.isBonusMeteorRound) {
       if (this.bonusTimer <= 0 && !this.roundComplete && !this.gameOver) {
         this.entities = [];
@@ -533,7 +559,9 @@ export class SectorSimulation {
     const bossMult = this.isBossRound ? 2.0 : 1.0;
     const mutatorMult = this.mutator?.id === "PIRATE_SURGE" ? 1.25 : 1.0;
     const gemMagnetMult =
-      1 + (this.meta?.permanentUpgrades?.gemMagnet || 0) * 0.1;
+      1 +
+      (this.meta?.permanentUpgrades?.gemMagnet || 0) *
+        PERM_UPGRADES.gemMagnet.gemBonusPerRank;
 
     const gemsEarned = Math.max(
       5,
