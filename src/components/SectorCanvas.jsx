@@ -82,7 +82,7 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
     const x = ((e.clientX - rect.left) / rect.width) * sim.width;
     const y = ((e.clientY - rect.top) / rect.height) * sim.height;
 
-    if (sim.collectSupplyPodAt(x, y)) {
+    if (sim.collectSupplyPodAt(x, y) || sim.collectSalvageAt(x, y)) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -158,27 +158,6 @@ function renderArena(ctx, sim, lockedTargetId) {
   ctx.lineTo(w, cy);
   ctx.stroke();
 
-  // Single rotating ambient radar sweep beam
-  // const sweepAngle = (nowSec * (isRedAlert ? 1.85 : 1.15)) % (Math.PI * 2);
-  // ctx.save();
-  // ctx.translate(cx, cy);
-  // ctx.rotate(sweepAngle);
-  // const sweepGrad = ctx.createLinearGradient(0, 0, maxR, 0);
-  // if (isRedAlert) {
-  //   sweepGrad.addColorStop(0, "rgba(248, 113, 113, 0.22)");
-  //   sweepGrad.addColorStop(1, "rgba(248, 113, 113, 0.03)");
-  // } else {
-  //   sweepGrad.addColorStop(0, "rgba(34, 211, 238, 0.14)");
-  //   sweepGrad.addColorStop(1, "rgba(34, 211, 238, 0.02)");
-  // }
-  // ctx.fillStyle = sweepGrad;
-  // ctx.beginPath();
-  // ctx.moveTo(0, 0);
-  // ctx.arc(0, 0, maxR, -0.28, 0);
-  // ctx.closePath();
-  // ctx.fill();
-  // ctx.restore();
-
   // Shockwaves
   for (const sw of sim.shockwaves) {
     ctx.strokeStyle = sw.color;
@@ -227,7 +206,6 @@ function renderArena(ctx, sim, lockedTargetId) {
     ctx.rotate(ang);
 
     if (m.boosting) {
-      // Intense terminal-stage solid booster plume
       ctx.fillStyle = "rgba(249, 115, 22, 0.85)";
       ctx.beginPath();
       ctx.moveTo(-4 * scale, 0);
@@ -244,7 +222,6 @@ function renderArena(ctx, sim, lockedTargetId) {
       ctx.closePath();
       ctx.fill();
     } else {
-      // Gentle midcourse cruise glow
       ctx.fillStyle = "rgba(251, 191, 36, 0.45)";
       ctx.beginPath();
       ctx.moveTo(-4 * scale, 0);
@@ -298,7 +275,7 @@ function renderArena(ctx, sim, lockedTargetId) {
     ctx.fill();
   }
 
-  // Threats, Supply Pods & Target-Lock Brackets
+  // Threats, Supply Pods, Salvage & Target-Lock Brackets
   for (const ent of sim.entities) {
     ctx.save();
     ctx.translate(ent.x, ent.y);
@@ -428,6 +405,16 @@ function renderArena(ctx, sim, lockedTargetId) {
       ctx.beginPath();
       ctx.arc(0, 0, ent.radius * 0.24, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+
+      ctx.font = `800 ${Math.max(
+        8,
+        Math.round(9 * scale)
+      )}px ui-monospace, monospace`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = ent.color;
+      ctx.fillText("TAP", ent.x, ent.y - ent.radius - 6 * scale);
+      continue;
     } else if (ent.kind === "MINE") {
       ctx.beginPath();
       ctx.arc(0, 0, ent.radius * 0.75, 0, Math.PI * 2);

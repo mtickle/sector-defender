@@ -6,13 +6,18 @@ function isInsideArena(sim, ent) {
   return ent.x >= 0 && ent.x <= sim.width && ent.y >= 0 && ent.y <= sim.height;
 }
 
+function isNonCombatPickup(ent) {
+  return (
+    !ent || ent.dead || ent.kind === "SUPPLY_POD" || ent.kind === "SALVAGE"
+  );
+}
+
 export function resolveProjectileCollisions(sim) {
   for (const b of sim.projectiles) {
     if (b.dead) continue;
     for (const ent of sim.entities) {
       if (
-        ent.dead ||
-        ent.kind === "SUPPLY_POD" ||
+        isNonCombatPickup(ent) ||
         ent.spawnGrace > 0 ||
         !isInsideArena(sim, ent)
       ) {
@@ -43,8 +48,7 @@ export function resolveProjectileCollisions(sim) {
     if (m.dead) continue;
     for (const ent of sim.entities) {
       if (
-        ent.dead ||
-        ent.kind === "SUPPLY_POD" ||
+        isNonCombatPickup(ent) ||
         ent.spawnGrace > 0 ||
         !isInsideArena(sim, ent)
       ) {
@@ -67,8 +71,7 @@ export function resolveProjectileCollisions(sim) {
 
         for (const other of sim.entities) {
           if (
-            other.dead ||
-            other.kind === "SUPPLY_POD" ||
+            isNonCombatPickup(other) ||
             other.spawnGrace > 0 ||
             !isInsideArena(sim, other)
           ) {
@@ -133,8 +136,7 @@ export function killEntity(sim, ent, awardPoints) {
 
     for (const other of sim.entities) {
       if (
-        other.dead ||
-        other.kind === "SUPPLY_POD" ||
+        isNonCombatPickup(other) ||
         other.id === ent.id ||
         !isInsideArena(sim, other)
       ) {
@@ -180,19 +182,7 @@ export function killEntity(sim, ent, awardPoints) {
     sim.runCreditsEarned += cr;
     sim.stats.creditsEarned += cr;
 
-    if (ent.kind === "SALVAGE") {
-      const heal = Math.round(sim.getMaxShield() * 0.14);
-      sim.shield = Math.min(sim.getMaxShield(), sim.shield + heal);
-      if (sim.meta) {
-        sim.meta.gems = (sim.meta.gems || 0) + 1;
-      }
-      sim._spawnFloatingText(
-        ent.x,
-        ent.y - 12,
-        `+1 GEM • +${formatCompact(cr)} CR`,
-        "#fbbf24"
-      );
-    } else if (ent.kind === "DREADNOUGHT") {
+    if (ent.kind === "DREADNOUGHT") {
       sim._spawnFloatingText(
         ent.x,
         ent.y - 14,

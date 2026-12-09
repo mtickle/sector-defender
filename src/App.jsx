@@ -49,6 +49,15 @@ export default function App() {
               : "border-cyan-500/35 shadow-[0_0_30px_rgba(6,182,212,0.12)]"
           }`}
         >
+          {/* Top-right: Low Shield Alert */}
+          {!hud.isBonusMeteorRound &&
+            !hud.gameOver &&
+            hud.maxShield > 0 &&
+            hud.shield / hud.maxShield < 0.5 && (
+              <div className="pointer-events-none absolute top-2 right-2 z-10 animate-pulse rounded-md border border-rose-400/70 bg-rose-950/90 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-rose-200 backdrop-blur-sm sm:top-2.5 sm:right-2.5">
+                SHIELDS LOW
+              </div>
+            )}
           {/* Bottom-left: Prestige Rank */}
           <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md border border-amber-400/35 bg-slate-950/80 px-2 py-0.5 font-mono text-xs font-bold text-amber-300 backdrop-blur-sm sm:bottom-2.5 sm:left-2.5">
             P:{meta.prestigeCount ?? 0}

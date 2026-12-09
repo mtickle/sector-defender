@@ -62,6 +62,7 @@ export function launchSeekerSalvo(sim) {
     (e) =>
       !e.dead &&
       e.kind !== "SUPPLY_POD" &&
+      e.kind !== "SALVAGE" &&
       e.x >= inset &&
       e.x <= sim.width - inset &&
       e.y >= inset &&

@@ -102,6 +102,68 @@ export class SectorSimulation {
     );
   }
 
+  collectSalvageAt(x, y) {
+    if (this.paused || this.gameOver || this.roundComplete) return false;
+    for (const ent of this.entities) {
+      if (ent.dead || ent.kind !== "SALVAGE") continue;
+      const tapRadius = (ent.radius || 15) + 32;
+      if (Math.hypot(ent.x - x, ent.y - y) <= tapRadius) {
+        ent.dead = true;
+        this.audio?.playUpgrade();
+        this.shockwaves.push({
+          x: ent.x,
+          y: ent.y,
+          radius: 8,
+          maxRadius: 72,
+          alpha: 0.95,
+          color: ent.color || "#fbbf24",
+        });
+        this._spawnParticles(ent.x, ent.y, ent.color || "#fbbf24", 18);
+
+        if (this.stats?.killsByKind && "SALVAGE" in this.stats.killsByKind) {
+          this.stats.killsByKind.SALVAGE += 1;
+        }
+        if (this.lifetimeKillsByKind) {
+          this.lifetimeKillsByKind.SALVAGE =
+            (this.lifetimeKillsByKind.SALVAGE || 0) + 1;
+        }
+
+        const { creditMult } = getPrestigeMultipliers(
+          this.meta?.quantumCores || 0
+        );
+        const cr = Math.round(
+          (ent.credits || 0) * (1 + (this.round - 1) * 0.08) * creditMult
+        );
+        this.credits += cr;
+        this.runCreditsEarned += cr;
+        this.stats.creditsEarned += cr;
+
+        const minPct = 0.1;
+        const maxPct = 0.3;
+        const rollPct = minPct + Math.random() * (maxPct - minPct);
+        const heal = Math.max(8, Math.round(this.getMaxShield() * rollPct));
+        const beforeShield = this.shield;
+        this.shield = Math.min(this.getMaxShield(), this.shield + heal);
+        const actualHeal = Math.round(this.shield - beforeShield);
+
+        if (this.meta) {
+          this.meta.gems = (this.meta.gems || 0) + 1;
+          saveMeta(this.meta);
+        }
+
+        const shieldLabel = actualHeal > 0 ? ` • +${actualHeal} SHD` : "";
+        this._spawnFloatingText(
+          ent.x,
+          ent.y - 10,
+          `+1 GEM • +${formatCompact(cr)} CR${shieldLabel}`,
+          "#fbbf24"
+        );
+        return true;
+      }
+    }
+    return false;
+  }
+
   collectSupplyPodAt(x, y) {
     if (this.paused || this.gameOver || this.roundComplete) return false;
     for (const ent of this.entities) {
