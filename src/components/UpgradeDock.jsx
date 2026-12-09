@@ -9,7 +9,7 @@ const CORE_UPGRADES = [
 
 const EQUIPPED_WEAPONS = [
   { key: "multiGun", label: "GUN" },
-  { key: "missiles", label: "SEEKERS" },
+  { key: "missiles", label: "SEEK" },
   { key: "patriot", label: "INT" },
   { key: "tesla", label: "ARC" },
 ];

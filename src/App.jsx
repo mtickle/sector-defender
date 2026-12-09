@@ -35,16 +35,17 @@ export default function App() {
       />
 
       {/* Framed 1:1 Square Playfield */}
-      <main className="relative z-10 flex min-h-0 flex-1 items-center justify-center p-2">
+      {/* Full-Height Playfield */}
+      <main className="relative z-10 mx-auto flex min-h-0 w-full max-w-2xl flex-1 items-center justify-center px-2 py-1.5 sm:px-3 sm:py-2">
         <div
-          className={`relative flex aspect-square max-h-full max-w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-950/90 transition-colors ${
+          className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-950/90 transition-colors ${
             hud.isBonusMeteorRound
               ? "border-rose-500/75 shadow-[0_0_35px_rgba(244,63,94,0.28)]"
               : "border-cyan-500/35 shadow-[0_0_30px_rgba(6,182,212,0.12)]"
           }`}
         >
           {/* Bottom-left: Prestige Rank */}
-          <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md border border-amber-400/35 bg-slate-950/80 px-2 py-0.5 font-mono text-xs font-bold text-amber-300 backdrop-blur-sm sm:bottom-2.5 sm:left-2.5 sm:text-sm">
+          <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md border border-amber-400/35 bg-slate-950/80 px-2 py-0.5 font-mono text-xs font-bold text-amber-300 backdrop-blur-sm sm:bottom-2.5 sm:left-2.5">
             P:{meta.prestigeCount ?? 0}
           </div>
 
@@ -52,7 +53,7 @@ export default function App() {
           {hud.mutator && hud.mutator.id !== "STANDARD" && (
             <div
               title={hud.mutator.desc}
-              className={`pointer-events-none absolute right-2 bottom-2 z-10 rounded-md border px-2 py-0.5 font-mono text-xs font-bold tracking-tight backdrop-blur-sm sm:right-2.5 sm:bottom-2.5 sm:text-sm ${
+              className={`pointer-events-none absolute right-2 bottom-2 z-10 rounded-md border px-2 py-0.5 font-mono text-xs font-bold tracking-tight backdrop-blur-sm sm:right-2.5 sm:bottom-2.5 ${
                 hud.isBonusMeteorRound
                   ? "animate-pulse border-rose-400/60 bg-rose-950/85 text-rose-200"
                   : "border-indigo-400/40 bg-slate-950/85 text-indigo-300"

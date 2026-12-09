@@ -21,13 +21,15 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
       if (!parent) return;
       const rect = parent.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const size = Math.max(280, Math.floor(rect.width));
+      const width = Math.max(280, Math.floor(rect.width));
+      const height = Math.max(200, Math.floor(rect.height));
 
-      canvas.width = size * dpr;
-      canvas.height = size * dpr;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      simRef.current?.setBounds(size, size);
+      simRef.current?.setBounds(width, height);
     };
+
     syncBounds();
     const observer = new ResizeObserver(syncBounds);
     if (canvas.parentElement) observer.observe(canvas.parentElement);
