@@ -370,13 +370,14 @@ export function DrydockModal({
         </div>
 
         {/* Footer Actions: 3 exits in loss mode vs. next-round launch in victory mode */}
+        {/* Footer Actions: 3 exits in loss mode vs. next-round launch in victory mode */}
         <div className="mt-3 space-y-2 border-t border-slate-800 pt-3 font-mono">
           {isLossMode ? (
             <>
               {/* Exit 1: Buy & retry the failed round */}
               <button
                 onClick={onRetry}
-                className="w-full rounded-xl bg-cyan-400 py-3 font-mono text-sm font-black tracking-wider text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98] sm:text-base"
+                className="w-full rounded-xl border border-cyan-900/90 bg-cyan-500/25 py-2 text-sm font-bold tracking-wider text-cyan-200 transition hover:bg-cyan-500/35 active:scale-[0.98]"
               >
                 RETRY ROUND {activeRound}
               </button>
@@ -386,7 +387,7 @@ export function DrydockModal({
                 {onClose && (
                   <button
                     onClick={onClose}
-                    className="rounded-xl border border-slate-700 bg-slate-800/80 py-2 text-xs font-bold tracking-wider text-slate-200 transition hover:bg-slate-700 active:scale-[0.98]"
+                    className="rounded-xl border border-slate-800 bg-slate-700/35 py-2 text-xs font-bold tracking-wider text-slate-200 transition hover:bg-slate-700/50 active:scale-[0.98]"
                   >
                     BACK TO REPORT
                   </button>
@@ -394,7 +395,7 @@ export function DrydockModal({
                 {onNewGame && (
                   <button
                     onClick={onNewGame}
-                    className="rounded-xl border border-rose-500/40 bg-rose-950/50 py-2 text-xs font-bold tracking-wider text-rose-200 transition hover:bg-rose-900/60 active:scale-[0.98]"
+                    className="rounded-xl border border-rose-950 bg-rose-500/20 py-2 text-xs font-bold tracking-wider text-rose-200 transition hover:bg-rose-500/30 active:scale-[0.98]"
                   >
                     GIVE UP (NEW)
                   </button>
@@ -404,7 +405,7 @@ export function DrydockModal({
           ) : (
             <button
               onClick={onNextRound}
-              className="w-full rounded-xl bg-cyan-400 py-3 font-mono text-sm font-black tracking-wider text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98] sm:text-base"
+              className="w-full rounded-xl border border-cyan-900/90 bg-cyan-500/25 py-2 text-sm font-bold tracking-wider text-cyan-200 transition hover:bg-cyan-500/35 active:scale-[0.98]"
             >
               LAUNCH ROUND {activeRound + 1}
             </button>
@@ -413,10 +414,10 @@ export function DrydockModal({
           <button
             disabled={!canPrestige}
             onClick={onPrestige}
-            className={`w-full rounded-xl border py-2 text-xs font-bold tracking-wider transition ${
+            className={`w-full rounded-xl border py-2 text-sm font-bold tracking-wider transition ${
               canPrestige
-                ? "border-purple-400/60 bg-purple-950/60 text-purple-200 hover:bg-purple-900/60 active:scale-[0.98]"
-                : "border-slate-800 bg-slate-950/60 text-slate-500"
+                ? "border-purple-900/90 bg-purple-500/25 text-purple-200 hover:bg-purple-500/35 active:scale-[0.98]"
+                : "border-slate-900 bg-slate-800/60 text-slate-400"
             }`}
           >
             {canPrestige

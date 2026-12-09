@@ -28,7 +28,16 @@ export function TopTelemetryHud({
   };
 
   const shieldPct = Math.round((hud.shield / Math.max(1, hud.maxShield)) * 100);
-  const progressPct = Math.max(0, Math.min(100, Number(hud.roundPct ?? 0)));
+  const remainingKills = Math.max(
+    0,
+    (hud.roundKillTarget || 0) - (hud.roundKills || 0)
+  );
+
+  const shieldValueColor = hud.isBonusMeteorRound
+    ? "text-rose-200"
+    : shieldPct < 30
+    ? "animate-pulse text-rose-400"
+    : "text-sky-300";
 
   return (
     <header className="relative z-10 mx-auto w-full max-w-2xl px-2 pt-1.5 sm:px-3 sm:pt-2">
@@ -65,48 +74,41 @@ export function TopTelemetryHud({
           />
         </div>
 
-        {/* Row 2: Shield, Quota/Timer Gauge & Utility Controls */}
-        <div className="mt-1 flex items-center justify-between gap-1.5 border-t border-slate-800/80 pt-1 font-mono text-sm tabular-nums sm:mt-1.5 sm:gap-2 sm:pt-1.5 sm:text-xs">
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
-            <span
+        {/* Row 2: Shield, Remaining Kills / Timer & Utility Controls */}
+        <div className="mt-1 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-1 font-mono text-sm tabular-nums sm:mt-1.5 sm:pt-1.5 sm:text-xs">
+          <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
+            <div
               title={`Difficulty pegged at ${FIXED_DIFFICULTY_LEVEL}`}
-              className={`shrink-0 whitespace-nowrap font-bold ${
-                hud.isBonusMeteorRound
-                  ? "text-rose-200"
-                  : shieldPct < 30
-                  ? "animate-pulse text-rose-400"
-                  : "text-sky-300"
-              }`}
+              className="flex shrink-0 items-baseline gap-1 whitespace-nowrap"
             >
-              {hud.isBonusMeteorRound
-                ? "INVULN"
-                : `SHIELD: ${formatCompact(hud.shield)}/${formatCompact(
-                    hud.maxShield
-                  )}`}
-            </span>
+              {hud.isBonusMeteorRound ? (
+                <span className="font-bold text-rose-200">INVULN</span>
+              ) : (
+                <>
+                  <span className="tracking-tight text-slate-400">SHIELD:</span>
+                  <span className={`font-bold ${shieldValueColor}`}>
+                    {formatCompact(hud.shield)}/{formatCompact(hud.maxShield)}
+                  </span>
+                </>
+              )}
+            </div>
 
-            <div className="flex min-w-0 flex-1 items-center gap-1">
-              <span
-                className={`shrink-0 whitespace-nowrap font-bold ${
-                  hud.isBonusMeteorRound ? "text-rose-200" : "text-cyan-200"
-                }`}
-              >
-                {hud.isBonusMeteorRound
-                  ? `TMR ${Number(hud.bonusTimer ?? 0).toFixed(1)}s`
-                  : `QTA ${formatCompact(hud.roundKills)}/${formatCompact(
-                      hud.roundKillTarget
-                    )}`}
-              </span>
-              <div className="h-1.5 min-w-[24px] flex-1 overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className={`h-full transition-all duration-150 ${
-                    hud.isBonusMeteorRound
-                      ? "bg-gradient-to-r from-rose-500 to-amber-400"
-                      : "bg-gradient-to-r from-cyan-400 to-fuchsia-400"
-                  }`}
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
+            <div className="flex shrink-0 items-baseline gap-1 whitespace-nowrap">
+              {hud.isBonusMeteorRound ? (
+                <>
+                  <span className="tracking-tight text-slate-400">TMR:</span>
+                  <span className="font-bold text-rose-200">
+                    {Number(hud.bonusTimer ?? 0).toFixed(1)}s
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="tracking-tight text-slate-400">REMAIN:</span>
+                  <span className="font-bold text-cyan-200">
+                    {formatCompact(remainingKills)}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 

@@ -22,7 +22,7 @@ export const CURRENCIES = {
   },
 };
 
-export const FIXED_DIFFICULTY_LEVEL = 5; // Default difficulty for new games, unless overridden by a saved meta
+export const FIXED_DIFFICULTY_LEVEL = 5; // Default difficulty for new runs unless overridden by saved meta
 
 export const ECONOMY_RULES = {
   storageKey: "sector_defender_meta_v2",
@@ -55,7 +55,6 @@ export const SHIP_CHASSIS_CONFIG = {
     shield: 45,
     multiGun: 3,
     missiles: 5,
-    tesla: 5,
     patriot: 5,
   },
 };
@@ -96,7 +95,7 @@ export const PERM_UPGRADES = {
   chassisArmor: {
     id: "chassisArmor",
     name: "CHASSIS ARMOR",
-    desc: "+25 Base Shield Cap per rank",
+    desc: "+25 Max Shield / rank",
     currency: "GEMS",
     baseCost: 25,
     costMult: 1.55,
@@ -105,7 +104,7 @@ export const PERM_UPGRADES = {
   startingCr: {
     id: "startingCr",
     name: "WAR CHEST",
-    desc: "+50 Starting CR on new runs per rank",
+    desc: "+50 Start CR / rank",
     currency: "GEMS",
     baseCost: 20,
     costMult: 1.5,
@@ -114,7 +113,7 @@ export const PERM_UPGRADES = {
   gemMagnet: {
     id: "gemMagnet",
     name: "GEM HARVESTER",
-    desc: "+10% Round Completion Gems per rank",
+    desc: "+10% Round Gems / rank",
     currency: "GEMS",
     baseCost: 35,
     costMult: 1.65,
@@ -126,7 +125,7 @@ export const WEAPON_ARMORY = {
   multiGun: {
     id: "multiGun",
     name: "MULTI-GUN ARRAY",
-    desc: "Upgrades main railgun barrels (Twin-2 → Quad-4 → Penta-5)",
+    desc: "Extra railgun barrels",
     maxRank: 3,
     tiers: [
       { gems: 235, cores: 0, label: "TWIN-2" },
@@ -137,7 +136,7 @@ export const WEAPON_ARMORY = {
   missiles: {
     id: "missiles",
     name: "SEEKER PODS",
-    desc: "Launches two-stage cruise-to-boost homing missiles",
+    desc: "Cruise-to-boost homing missiles",
     maxRank: 5,
     tiers: [
       { gems: 245, cores: 0, label: "1 POD" },
@@ -149,8 +148,8 @@ export const WEAPON_ARMORY = {
   },
   patriot: {
     id: "patriot",
-    name: "INTERCEPTORS",
-    desc: "Fires high-velocity anti-ballistic missiles at enemy bolts",
+    name: "INTERCEPTOR PODS",
+    desc: "Anti-bolt & anti-missile defense",
     maxRank: 5,
     tiers: [
       { gems: 140, cores: 0, label: "1 INT" },
@@ -160,26 +159,13 @@ export const WEAPON_ARMORY = {
       { gems: 640, cores: 36, label: "5 INT" },
     ],
   },
-  tesla: {
-    id: "tesla",
-    name: "TESLA ARC COIL",
-    desc: "Discharges close-range chain lightning that slows targets",
-    maxRank: 5,
-    tiers: [
-      { gems: 150, cores: 0, label: "1x ARC" },
-      { gems: 205, cores: 5, label: "2x ARC" },
-      { gems: 400, cores: 15, label: "3x ARC" },
-      { gems: 480, cores: 22, label: "4x ARC" },
-      { gems: 750, cores: 35, label: "5x ARC" },
-    ],
-  },
 };
 
 export const QUANTUM_TECH = {
   auxMissiles: {
     id: "auxMissiles",
     name: "AUX SEEKER RACK",
-    desc: "+1 Seeker Pod & -12% salvo cooldown per rank",
+    desc: "+1 Seeker & -12% salvo CD / rank",
     currency: "QUANTUM_CORES",
     maxRank: 3,
     baseCost: 25,
@@ -187,26 +173,17 @@ export const QUANTUM_TECH = {
   },
   auxPatriot: {
     id: "auxPatriot",
-    name: "PATRIOT BATTERY",
-    desc: "+2 Patriot anti-bolt interceptors per salvo",
+    name: "INTERCEPTOR BATTERY",
+    desc: "+2 Interceptor shots / salvo",
     currency: "QUANTUM_CORES",
     maxRank: 3,
     baseCost: 20,
     costMult: 4,
   },
-  teslaChain: {
-    id: "teslaChain",
-    name: "TESLA OVERDRIVE",
-    desc: "+2 Tesla chain targets & +25px arc range",
-    currency: "QUANTUM_CORES",
-    maxRank: 3,
-    baseCost: 30,
-    costMult: 4,
-  },
   autoUpgrader: {
     id: "autoUpgrader",
     name: "AUTO-QUARTERMASTER",
-    desc: "Auto-buys affordable in-round chassis upgrades during combat",
+    desc: "Auto-buys affordable upgrades in combat",
     currency: "QUANTUM_CORES",
     maxRank: 1,
     baseCost: 75,
@@ -218,12 +195,11 @@ export const HULL_PROFILES = {
   VANGUARD: {
     id: "VANGUARD",
     name: "VANGUARD MK-I",
-    desc: "Balanced patrol chassis with +10% Fire Rate",
+    desc: "Balanced • +10% Fire Rate",
     unlockCost: 0,
     bonuses: {
       multiGun: 0,
       missiles: 0,
-      tesla: 0,
       patriot: 0,
       fireRateMult: 1.1,
       shieldMult: 1.0,
@@ -232,12 +208,11 @@ export const HULL_PROFILES = {
   INTERCEPTOR: {
     id: "INTERCEPTOR",
     name: "VIPER INTERCEPTOR",
-    desc: "+25% Fire Rate & +1 Seeker Pod tier (-15% Shield)",
+    desc: "+25% Fire Rate, +1 Seeker, -15% Shield",
     unlockCost: 150,
     bonuses: {
       multiGun: 0,
       missiles: 1,
-      tesla: 0,
       patriot: 0,
       fireRateMult: 1.25,
       shieldMult: 0.85,
@@ -246,12 +221,11 @@ export const HULL_PROFILES = {
   AEGIS: {
     id: "AEGIS",
     name: "AEGIS BASTION",
-    desc: "+40% Shield Cap & +1 Patriot tier (-8% Fire Rate)",
+    desc: "+40% Shield, +1 Interceptor, -8% Fire Rate",
     unlockCost: 300,
     bonuses: {
       multiGun: 0,
       missiles: 0,
-      tesla: 0,
       patriot: 1,
       fireRateMult: 0.92,
       shieldMult: 1.4,

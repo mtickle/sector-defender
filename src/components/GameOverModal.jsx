@@ -63,10 +63,10 @@ export function GameOverModal({
             <div className="font-bold text-cyan-300">
               {formatCompact(postMortem.score)} PTS
             </div>
-            <div className="text-sm text-slate-400">
+            <div className="text-sm text-cyan-300">
               {formatCompact(meta?.gems || 0)} GEMS
             </div>
-            <div className="text-sm text-slate-400">
+            <div className="text-sm text-cyan-300">
               {formatCompact(coresBank)} CORES
             </div>
           </div>
@@ -113,15 +113,9 @@ export function GameOverModal({
           {onOpenDrydock && (
             <button
               onClick={onOpenDrydock}
-              className="relative flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/60 bg-amber-950/50 py-2.5 text-sm font-bold tracking-wider text-amber-200 transition hover:bg-amber-900/50 active:scale-[0.98]"
+              className="relative flex w-full items-center justify-center gap-2 rounded-xl border border-amber-900/90 bg-amber-500/25 py-2.5 text-sm font-bold tracking-wider text-amber-200 transition hover:bg-amber-500/35 active:scale-[0.98]"
             >
               <span>OPEN DRYDOCK &amp; ARMORY</span>
-              {/* {hasDrydockUpgrades && (
-                <span
-                  aria-label="Upgrades available"
-                  className="h-2.5 w-2.5 animate-pulse rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.95)]"
-                />
-              )} */}
             </button>
           )}
 
@@ -130,8 +124,8 @@ export function GameOverModal({
             onClick={onPrestige}
             className={`w-full rounded-xl border py-2 text-sm font-bold tracking-wider transition ${
               canPrestige
-                ? "border-purple-400/60 bg-purple-950/60 text-purple-200 hover:bg-purple-900/60 active:scale-[0.98]"
-                : "border-slate-800 bg-slate-950/60 text-slate-500"
+                ? "border-purple-900/90 bg-purple-500/25 text-purple-200 hover:bg-purple-500/35 active:scale-[0.98]"
+                : "border-slate-900 bg-slate-800/60 text-slate-400"
             }`}
           >
             {canPrestige
@@ -139,11 +133,11 @@ export function GameOverModal({
               : `PRESTIGE LOCKED (NEED 5 CORES • ${pendingCores}/5)`}
           </button>
 
-          {/* Example 75% / 25% split row */}
+          {/* 75% / 25% split row */}
           <div className="grid grid-cols-4 gap-2">
             <button
               onClick={onRetry}
-              className="col-span-3 rounded-xl bg-cyan-400 py-3 font-mono text-base font-black tracking-wider text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98] sm:text-lg"
+              className="col-span-3 w-full rounded-xl border border-cyan-900/90 bg-cyan-500/25 py-2 text-sm font-bold tracking-wider text-cyan-200 transition hover:bg-cyan-500/35 active:scale-[0.98]"
             >
               RETRY ROUND {postMortem.round}
             </button>
@@ -152,7 +146,7 @@ export function GameOverModal({
               <button
                 onClick={onNewGame}
                 title="Wipe all progress and start a fresh run"
-                className="col-span-1 rounded-xl border border-slate-800 bg-slate-950/70 px-2 py-3 text-xs font-bold tracking-wider text-slate-400 transition hover:border-rose-500/40 hover:text-rose-300 active:scale-[0.98]"
+                className="col-span-1 rounded-xl border border-rose-950 bg-rose-500/20 px-2 py-2 text-xs font-bold tracking-wider text-rose-200 transition hover:bg-rose-500/30 active:scale-[0.98]"
               >
                 NEW
               </button>
