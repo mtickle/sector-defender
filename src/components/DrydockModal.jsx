@@ -66,10 +66,11 @@ export function DrydockModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
       <div className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-2xl border border-cyan-500/40 bg-slate-900/95 p-4 shadow-2xl">
         {/* Header: reflects whether the player cleared the round or entered from a loss */}
+
         <div className="flex items-start justify-between gap-2">
           <div>
             <div
-              className={`font-mono text-xs font-bold tracking-wider ${
+              className={`text-sm font-bold tracking-wider ${
                 isLossMode ? "text-rose-400" : "text-cyan-400"
               }`}
             >
@@ -84,20 +85,23 @@ export function DrydockModal({
             </h2>
           </div>
 
-          <div className="text-right font-mono text-xs tabular-nums">
+          <div className="text-right font-mono text-sm tabular-nums">
             {!isLossMode && roundSummary && (
               <div className="font-bold text-fuchsia-400">
                 +{formatCompact(roundSummary.gemsEarned)} GEMS
               </div>
             )}
             <div className="text-slate-300">
-              {formatCompact(meta.gems)} GEMS • {formatCompact(coresBank)} CORES
+              +{formatCompact(meta.gems)} GEMS
+            </div>
+            <div className="text-slate-300">
+              +{formatCompact(coresBank)} CORES
             </div>
           </div>
         </div>
 
         {/* 3-Tab Switcher (Armory / Chassis / Core Lab) */}
-        <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-xs font-bold">
+        <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-sm font-bold">
           <button
             onClick={() => setTab("WEAPONS")}
             className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
@@ -154,8 +158,8 @@ export function DrydockModal({
         <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-0.5 font-mono">
           {tab === "WEAPONS" ? (
             <>
-              <div className="text-xs font-bold tracking-wider text-amber-300/90">
-                PERMANENT HEAVY WEAPONS (GEMS + CORES)
+              <div className="text-sm font-bold tracking-wider text-amber-300/90">
+                HEAVY WEAPONS DRYDOCK FITTING
               </div>
               {Object.values(WEAPON_ARMORY).map((spec) => {
                 const rank = meta.weaponLevels?.[spec.id] || 0;
@@ -172,7 +176,7 @@ export function DrydockModal({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 sm:text-sm">
                         <span className="truncate">{spec.name}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-amber-300">
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-sm text-amber-300">
                           {maxed ? "MAX" : `LV ${rank}/${spec.maxRank}`}
                         </span>
                       </div>
@@ -400,7 +404,7 @@ export function DrydockModal({
           ) : (
             <button
               onClick={onNextRound}
-              className="w-full rounded-xl bg-cyan-400 py-3 font-mono text-sm font-black tracking-wider text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98]"
+              className="w-full rounded-xl bg-cyan-400 py-3 font-mono text-sm font-black tracking-wider text-slate-950 shadow-lg shadow-cyan-400/25 transition hover:bg-cyan-300 active:scale-[0.98] sm:text-base"
             >
               LAUNCH ROUND {activeRound + 1}
             </button>

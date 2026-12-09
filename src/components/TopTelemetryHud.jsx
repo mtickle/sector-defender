@@ -66,7 +66,7 @@ export function TopTelemetryHud({
         </div>
 
         {/* Row 2: Shield, Quota/Timer Gauge & Utility Controls */}
-        <div className="mt-1 flex items-center justify-between gap-1.5 border-t border-slate-800/80 pt-1 font-mono text-[11px] tabular-nums sm:mt-1.5 sm:gap-2 sm:pt-1.5 sm:text-xs">
+        <div className="mt-1 flex items-center justify-between gap-1.5 border-t border-slate-800/80 pt-1 font-mono text-sm tabular-nums sm:mt-1.5 sm:gap-2 sm:pt-1.5 sm:text-xs">
           <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2.5">
             <span
               title={`Difficulty pegged at ${FIXED_DIFFICULTY_LEVEL}`}
@@ -80,7 +80,7 @@ export function TopTelemetryHud({
             >
               {hud.isBonusMeteorRound
                 ? "INVULN"
-                : `SHD ${formatCompact(hud.shield)}/${formatCompact(
+                : `SHIELD: ${formatCompact(hud.shield)}/${formatCompact(
                     hud.maxShield
                   )}`}
             </span>
@@ -157,11 +157,11 @@ function StatCell({ label, value, color, align = "left" }) {
     <div
       className={`flex shrink-0 items-baseline gap-0.5 sm:gap-1 ${alignClass}`}
     >
-      <span className="text-[11px] tracking-tight text-slate-400 sm:text-xs">
+      <span className="text-sm tracking-tight text-slate-400 sm:text-xs">
         {label}:
       </span>
       <span
-        className={`font-mono text-xs font-bold tabular-nums sm:text-sm ${color}`}
+        className={`font-mono text-sm font-bold tabular-nums sm:text-base ${color}`}
       >
         {value}
       </span>
