@@ -85,20 +85,21 @@ export default function App() {
 
       {drydockOpen && roundSummary && (
         <DrydockModal
-          drydockOpen={drydockOpen}
           roundSummary={roundSummary}
+          postMortem={postMortem}
           meta={meta}
+          credits={hud.credits || 0}
           onUpgradeShip={actions.upgradeShip}
           onBuyPerm={actions.buyPermUpgrade}
           onBuyWeaponUpgrade={actions.buyWeaponUpgrade}
           onBuyQuantumTech={actions.buyQuantumTech}
+          onExchangeCurrency={actions.exchangeCurrency}
           onSelectHull={actions.selectHull}
           onPrestige={actions.prestige}
           onNextRound={actions.nextRound}
-          postMortem={postMortem}
           onRetry={actions.retryRound}
           onNewGame={actions.newGame}
-          onClose={() => actions.closeDrydock()}
+          onClose={actions.closeDrydock}
         />
       )}
 

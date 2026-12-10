@@ -5,6 +5,7 @@ import {
   WEAPON_ARMORY,
   QUANTUM_TECH,
   QUANTUM_TECH_PREREQS,
+  MARKETPLACE_EXCHANGES,
   getShipLevelUpCost,
   getPermUpgradeCost,
   getWeaponUpgradeCost,
@@ -18,10 +19,12 @@ export function DrydockModal({
   roundSummary,
   postMortem,
   meta,
+  credits = 0,
   onUpgradeShip,
   onBuyPerm,
   onBuyWeaponUpgrade,
   onBuyQuantumTech,
+  onExchangeCurrency,
   onSelectHull,
   onPrestige,
   onNextRound,
@@ -66,6 +69,325 @@ export function DrydockModal({
     return coresBank >= getQuantumTechCost(spec.id, rank);
   });
 
+  const hasAffordableExchange = Object.values(MARKETPLACE_EXCHANGES || {}).some(
+    (offer) =>
+      credits >= (offer.giveCredits || 0) &&
+      (meta.gems || 0) >= (offer.giveGems || 0)
+  );
+
+  const renderTabContent = () => {
+    switch (tab) {
+      case "WEAPONS":
+        return (
+          <>
+            <div className="text-sm font-bold tracking-wider text-amber-300/90">
+              HEAVY WEAPONS DRYDOCK FITTING
+            </div>
+            {Object.values(WEAPON_ARMORY).map((spec) => {
+              const rank = meta.weaponLevels?.[spec.id] || 0;
+              const maxed = rank >= spec.maxRank;
+              const cost = getWeaponUpgradeCost(spec.id, rank);
+              const canAfford =
+                !maxed && meta.gems >= cost.gems && coresBank >= cost.cores;
+
+              return (
+                <div
+                  key={spec.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 sm:text-sm">
+                      <span className="truncate">{spec.name}</span>
+                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-sm text-amber-300">
+                        {maxed ? "MAX" : `LV ${rank}/${spec.maxRank}`}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-400">
+                      {spec.desc}
+                    </div>
+                  </div>
+
+                  <button
+                    disabled={maxed || !canAfford}
+                    onClick={() => onBuyWeaponUpgrade?.(spec.id)}
+                    className={`shrink-0 rounded-lg px-2.5 py-1.5 text-right text-xs font-bold leading-tight transition ${
+                      maxed
+                        ? "bg-cyan-950 text-cyan-300"
+                        : canAfford
+                        ? "bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-[0.98]"
+                        : "bg-slate-800 text-slate-500"
+                    }`}
+                  >
+                    {maxed ? (
+                      "INSTALLED"
+                    ) : (
+                      <>
+                        <div>{formatCompact(cost.gems)} GEMS</div>
+                        {cost.cores > 0 && (
+                          <div>+ {formatCompact(cost.cores)} CORES</div>
+                        )}
+                      </>
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </>
+        );
+
+      case "GEMS":
+        return (
+          <>
+            {/* Ship Chassis Level Up */}
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-950/80 p-3">
+              <div>
+                <div className="text-xs font-bold text-fuchsia-300 sm:text-sm">
+                  SHIP CHASSIS • LV {meta.shipLevel}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-400">
+                  +20 Shield, +35 Start CR, +2 Upgrade Caps
+                </div>
+              </div>
+              <button
+                disabled={!canUpgradeShip}
+                onClick={onUpgradeShip}
+                className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition ${
+                  canUpgradeShip
+                    ? "bg-fuchsia-500 text-slate-950 hover:bg-fuchsia-400 active:scale-[0.98]"
+                    : "bg-slate-800 text-slate-500"
+                }`}
+              >
+                {formatCompact(shipCost)} GEMS
+              </button>
+            </div>
+
+            {/* Permanent Gem Upgrades */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold tracking-wider text-slate-400">
+                PERMANENT SYSTEMS
+              </div>
+              {Object.values(PERM_UPGRADES).map((spec) => {
+                const rank = meta.permanentUpgrades?.[spec.id] || 0;
+                const cost = getPermUpgradeCost(spec.id, rank);
+                const canAfford = meta.gems >= cost;
+                return (
+                  <div
+                    key={spec.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200 sm:text-sm">
+                        <span className="truncate">{spec.name}</span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-cyan-300">
+                          RK {rank}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-400">
+                        {spec.desc}
+                      </div>
+                    </div>
+                    <button
+                      disabled={!canAfford}
+                      onClick={() => onBuyPerm(spec.id)}
+                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                        canAfford
+                          ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-[0.98]"
+                          : "bg-slate-800 text-slate-500"
+                      }`}
+                    >
+                      {formatCompact(cost)} GEMS
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Hull Selector */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold tracking-wider text-slate-400">
+                HULL CONFIGURATION
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                {Object.values(HULL_PROFILES).map((hull) => {
+                  const selected = meta.selectedHull === hull.id;
+                  return (
+                    <button
+                      key={hull.id}
+                      onClick={() => onSelectHull(hull.id)}
+                      className={`rounded-xl border p-2.5 text-left transition ${
+                        selected
+                          ? "border-cyan-400 bg-cyan-950/50"
+                          : "border-slate-800 bg-slate-950/70 hover:border-slate-600"
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-cyan-200">
+                        {hull.name}
+                      </div>
+                      <div className="mt-1 text-xs leading-snug text-slate-400">
+                        {hull.desc}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        );
+
+      case "CORES":
+        return (
+          <>
+            {/* Passive Core Multiplier Banner */}
+            <div className="rounded-xl border border-amber-500/35 bg-amber-950/30 p-3">
+              <div className="flex items-center justify-between text-xs font-bold text-amber-300 sm:text-sm">
+                <span>BANKED QUANTUM CORES</span>
+                <span>{formatCompact(coresBank)} CORES</span>
+              </div>
+              <div className="mt-1 text-xs text-amber-200/80">
+                Active Passive Bonus: +
+                {formatCompact(Math.round((damageMult - 1) * 100))}% DMG • +
+                {formatCompact(Math.round((creditMult - 1) * 100))}% CR
+              </div>
+            </div>
+
+            {/* Spendable Quantum Tech Upgrades */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold tracking-wider text-slate-400">
+                ORDNANCE &amp; AUTOMATION LAB
+              </div>
+              {Object.values(QUANTUM_TECH).map((spec) => {
+                const rank = meta.quantumTech?.[spec.id] || 0;
+                const maxed = rank >= spec.maxRank;
+                const unlocked = isQuantumTechUnlocked(
+                  spec.id,
+                  meta,
+                  currentHull
+                );
+                const prereq = QUANTUM_TECH_PREREQS[spec.id];
+                const cost = getQuantumTechCost(spec.id, rank);
+                const canAfford = !maxed && unlocked && coresBank >= cost;
+
+                return (
+                  <div
+                    key={spec.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 sm:text-sm">
+                        <span className="truncate">{spec.name}</span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-amber-300">
+                          {maxed ? "MAX" : `RK ${rank}/${spec.maxRank}`}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-400">
+                        {unlocked || !prereq
+                          ? spec.desc
+                          : `REQ: ${prereq.label} INSTALLED`}
+                      </div>
+                    </div>
+                    <button
+                      disabled={maxed || !canAfford}
+                      onClick={() => onBuyQuantumTech?.(spec.id)}
+                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                        maxed
+                          ? "bg-cyan-950 text-cyan-300"
+                          : !unlocked
+                          ? "bg-slate-900 text-slate-500"
+                          : canAfford
+                          ? "bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-[0.98]"
+                          : "bg-slate-800 text-slate-500"
+                      }`}
+                    >
+                      {maxed
+                        ? "INSTALLED"
+                        : !unlocked
+                        ? "LOCKED"
+                        : `${formatCompact(cost)} CORES`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        );
+
+      case "MARKET":
+        return (
+          <>
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3 font-mono text-xs">
+              <div className="flex items-center justify-between font-bold text-emerald-300 sm:text-sm">
+                <span>AVAILABLE RUN CREDITS</span>
+                <span>{formatCompact(credits)} CR</span>
+              </div>
+              <div className="mt-1 text-slate-400">
+                Swap excess run Credits or banked Gems into persistent upgrades.
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold tracking-wider text-slate-400">
+                CURRENCY EXCHANGE
+              </div>
+              {Object.values(MARKETPLACE_EXCHANGES || {}).map((offer) => {
+                const canAfford =
+                  credits >= (offer.giveCredits || 0) &&
+                  (meta.gems || 0) >= (offer.giveGems || 0);
+
+                const costParts = [];
+                if (offer.giveCredits > 0) {
+                  costParts.push(`${formatCompact(offer.giveCredits)} CR`);
+                }
+                if (offer.giveGems > 0) {
+                  costParts.push(`${formatCompact(offer.giveGems)} GEMS`);
+                }
+
+                const gainParts = [];
+                if (offer.receiveGems > 0) {
+                  gainParts.push(`+${formatCompact(offer.receiveGems)} GEMS`);
+                }
+                if (offer.receiveCores > 0) {
+                  gainParts.push(`+${formatCompact(offer.receiveCores)} CORES`);
+                }
+
+                return (
+                  <div
+                    key={offer.id}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 sm:text-sm">
+                        <span className="truncate">{offer.title}</span>
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-cyan-300">
+                          {gainParts.join(" + ")}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-400">
+                        {offer.desc}
+                      </div>
+                    </div>
+                    <button
+                      disabled={!canAfford}
+                      onClick={() => onExchangeCurrency?.(offer.id)}
+                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-right text-xs font-bold leading-tight transition ${
+                        canAfford
+                          ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-[0.98]"
+                          : "bg-slate-800 text-slate-500"
+                      }`}
+                    >
+                      {costParts.join(" + ")}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        );
+
+      default:
+        return null;
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
       <div className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-2xl border border-cyan-500/40 bg-slate-900/95 p-4 shadow-2xl">
@@ -103,8 +425,8 @@ export function DrydockModal({
           </div>
         </div>
 
-        {/* 3-Tab Switcher (Armory / Chassis / Core Lab) */}
-        <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-sm font-bold">
+        {/* 4-Tab Switcher (Armory / Chassis / Core Lab / Market) */}
+        <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-xs font-bold sm:grid-cols-4 sm:text-sm">
           <button
             onClick={() => setTab("WEAPONS")}
             className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
@@ -155,236 +477,28 @@ export function DrydockModal({
               />
             )}
           </button>
+
+          <button
+            onClick={() => setTab("MARKET")}
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
+              tab === "MARKET"
+                ? "bg-emerald-500/25 text-emerald-300 shadow-inner"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <span>MARKET</span>
+            {hasAffordableExchange && (
+              <span
+                aria-label="Exchanges available"
+                className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"
+              />
+            )}
+          </button>
         </div>
 
         {/* Scrollable Tab Body */}
         <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-0.5 font-mono">
-          {tab === "WEAPONS" ? (
-            <>
-              <div className="text-sm font-bold tracking-wider text-amber-300/90">
-                HEAVY WEAPONS DRYDOCK FITTING
-              </div>
-              {Object.values(WEAPON_ARMORY).map((spec) => {
-                const rank = meta.weaponLevels?.[spec.id] || 0;
-                const maxed = rank >= spec.maxRank;
-                const cost = getWeaponUpgradeCost(spec.id, rank);
-                const canAfford =
-                  !maxed && meta.gems >= cost.gems && coresBank >= cost.cores;
-
-                return (
-                  <div
-                    key={spec.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 sm:text-sm">
-                        <span className="truncate">{spec.name}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-sm text-amber-300">
-                          {maxed ? "MAX" : `LV ${rank}/${spec.maxRank}`}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-400">
-                        {spec.desc}
-                      </div>
-                    </div>
-
-                    <button
-                      disabled={maxed || !canAfford}
-                      onClick={() => onBuyWeaponUpgrade?.(spec.id)}
-                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-right text-xs font-bold leading-tight transition ${
-                        maxed
-                          ? "bg-cyan-950 text-cyan-300"
-                          : canAfford
-                          ? "bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-[0.98]"
-                          : "bg-slate-800 text-slate-500"
-                      }`}
-                    >
-                      {maxed ? (
-                        "INSTALLED"
-                      ) : (
-                        <>
-                          <div>{formatCompact(cost.gems)} GEMS</div>
-                          {cost.cores > 0 && (
-                            <div>+ {formatCompact(cost.cores)} CORES</div>
-                          )}
-                        </>
-                      )}
-                    </button>
-                  </div>
-                );
-              })}
-            </>
-          ) : tab === "GEMS" ? (
-            <>
-              {/* Ship Chassis Level Up */}
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-950/80 p-3">
-                <div>
-                  <div className="text-xs font-bold text-fuchsia-300 sm:text-sm">
-                    SHIP CHASSIS • LV {meta.shipLevel}
-                  </div>
-                  <div className="mt-0.5 text-xs text-slate-400">
-                    +20 Shield, +35 Start CR, +2 Upgrade Caps
-                  </div>
-                </div>
-                <button
-                  disabled={!canUpgradeShip}
-                  onClick={onUpgradeShip}
-                  className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition ${
-                    canUpgradeShip
-                      ? "bg-fuchsia-500 text-slate-950 hover:bg-fuchsia-400 active:scale-[0.98]"
-                      : "bg-slate-800 text-slate-500"
-                  }`}
-                >
-                  {formatCompact(shipCost)} GEMS
-                </button>
-              </div>
-
-              {/* Permanent Gem Upgrades */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-bold tracking-wider text-slate-400">
-                  PERMANENT SYSTEMS
-                </div>
-                {Object.values(PERM_UPGRADES).map((spec) => {
-                  const rank = meta.permanentUpgrades?.[spec.id] || 0;
-                  const cost = getPermUpgradeCost(spec.id, rank);
-                  const canAfford = meta.gems >= cost;
-                  return (
-                    <div
-                      key={spec.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200 sm:text-sm">
-                          <span className="truncate">{spec.name}</span>
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-cyan-300">
-                            RK {rank}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-xs text-slate-400">
-                          {spec.desc}
-                        </div>
-                      </div>
-                      <button
-                        disabled={!canAfford}
-                        onClick={() => onBuyPerm(spec.id)}
-                        className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                          canAfford
-                            ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-[0.98]"
-                            : "bg-slate-800 text-slate-500"
-                        }`}
-                      >
-                        {formatCompact(cost)} GEMS
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Hull Selector */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-bold tracking-wider text-slate-400">
-                  HULL CONFIGURATION
-                </div>
-                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-                  {Object.values(HULL_PROFILES).map((hull) => {
-                    const selected = meta.selectedHull === hull.id;
-                    return (
-                      <button
-                        key={hull.id}
-                        onClick={() => onSelectHull(hull.id)}
-                        className={`rounded-xl border p-2.5 text-left transition ${
-                          selected
-                            ? "border-cyan-400 bg-cyan-950/50"
-                            : "border-slate-800 bg-slate-950/70 hover:border-slate-600"
-                        }`}
-                      >
-                        <div className="text-xs font-bold text-cyan-200">
-                          {hull.name}
-                        </div>
-                        <div className="mt-1 text-xs leading-snug text-slate-400">
-                          {hull.desc}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              {/* Passive Core Multiplier Banner */}
-              <div className="rounded-xl border border-amber-500/35 bg-amber-950/30 p-3">
-                <div className="flex items-center justify-between text-xs font-bold text-amber-300 sm:text-sm">
-                  <span>BANKED QUANTUM CORES</span>
-                  <span>{formatCompact(coresBank)} CORES</span>
-                </div>
-                <div className="mt-1 text-xs text-amber-200/80">
-                  Active Passive Bonus: +
-                  {formatCompact(Math.round((damageMult - 1) * 100))}% DMG • +
-                  {formatCompact(Math.round((creditMult - 1) * 100))}% CR
-                </div>
-              </div>
-
-              {/* Spendable Quantum Tech Upgrades */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-bold tracking-wider text-slate-400">
-                  ORDNANCE &amp; AUTOMATION LAB
-                </div>
-                {Object.values(QUANTUM_TECH).map((spec) => {
-                  const rank = meta.quantumTech?.[spec.id] || 0;
-                  const maxed = rank >= spec.maxRank;
-                  const unlocked = isQuantumTechUnlocked(
-                    spec.id,
-                    meta,
-                    currentHull
-                  );
-                  const prereq = QUANTUM_TECH_PREREQS[spec.id];
-                  const cost = getQuantumTechCost(spec.id, rank);
-                  const canAfford = !maxed && unlocked && coresBank >= cost;
-
-                  return (
-                    <div
-                      key={spec.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 sm:text-sm">
-                          <span className="truncate">{spec.name}</span>
-                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-amber-300">
-                            {maxed ? "MAX" : `RK ${rank}/${spec.maxRank}`}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-xs text-slate-400">
-                          {unlocked || !prereq
-                            ? spec.desc
-                            : `REQ: ${prereq.label} INSTALLED`}
-                        </div>
-                      </div>
-                      <button
-                        disabled={maxed || !canAfford}
-                        onClick={() => onBuyQuantumTech?.(spec.id)}
-                        className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                          maxed
-                            ? "bg-cyan-950 text-cyan-300"
-                            : !unlocked
-                            ? "bg-slate-900 text-slate-500"
-                            : canAfford
-                            ? "bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-[0.98]"
-                            : "bg-slate-800 text-slate-500"
-                        }`}
-                      >
-                        {maxed
-                          ? "INSTALLED"
-                          : !unlocked
-                          ? "LOCKED"
-                          : `${formatCompact(cost)} CORES`}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
+          {renderTabContent()}
         </div>
 
         {/* Footer Actions: 3 exits in loss mode vs. next-round launch in victory mode */}
