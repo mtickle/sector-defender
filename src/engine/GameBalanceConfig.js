@@ -122,6 +122,36 @@ export const PERM_UPGRADES = {
   },
 };
 
+export const MARKETPLACE_EXCHANGES = {
+  crToGems: {
+    id: "crToGems",
+    title: "GEM SYNTHESIS",
+    desc: "Convert excess run Credits into persistent Gems",
+    giveCredits: 450,
+    giveGems: 0,
+    receiveGems: 5,
+    receiveCores: 0,
+  },
+  gemsToCores: {
+    id: "gemsToCores",
+    title: "CORE CONDENSER",
+    desc: "Condense Gems into a Quantum Core",
+    giveCredits: 0,
+    giveGems: 85,
+    receiveGems: 0,
+    receiveCores: 1,
+  },
+  comboToCores: {
+    id: "comboToCores",
+    title: "OVERCLOCK SYNTH",
+    desc: "Combine Credits & Gems for Quantum Cores",
+    giveCredits: 600,
+    giveGems: 120,
+    receiveGems: 0,
+    receiveCores: 3,
+  },
+};
+
 export const WEAPON_ARMORY = {
   multiGun: {
     id: "multiGun",

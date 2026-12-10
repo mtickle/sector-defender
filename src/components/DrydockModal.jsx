@@ -4,11 +4,13 @@ import {
   PERM_UPGRADES,
   WEAPON_ARMORY,
   QUANTUM_TECH,
+  QUANTUM_TECH_PREREQS,
   getShipLevelUpCost,
   getPermUpgradeCost,
   getWeaponUpgradeCost,
   getQuantumTechCost,
   getPrestigeMultipliers,
+  isQuantumTechUnlocked,
 } from "../engine/MetaProgression";
 import { formatCompact } from "../utils/formatters";
 
@@ -28,6 +30,7 @@ export function DrydockModal({
   onClose,
 }) {
   const [tab, setTab] = useState("WEAPONS");
+  const currentHull = HULL_PROFILES[meta.selectedHull || "VANGUARD"];
 
   // Distinguish entering after a loss ("postMortem") vs. after clearing a round ("victory")
   const isLossMode = Boolean(postMortem);
@@ -59,6 +62,7 @@ export function DrydockModal({
   const hasAffordableCoreTech = Object.values(QUANTUM_TECH).some((spec) => {
     const rank = meta.quantumTech?.[spec.id] || 0;
     if (rank >= spec.maxRank) return false;
+    if (!isQuantumTechUnlocked(spec.id, meta, currentHull)) return false;
     return coresBank >= getQuantumTechCost(spec.id, rank);
   });
 
@@ -66,7 +70,6 @@ export function DrydockModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-3 backdrop-blur-md">
       <div className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-2xl border border-cyan-500/40 bg-slate-900/95 p-4 shadow-2xl">
         {/* Header: reflects whether the player cleared the round or entered from a loss */}
-
         <div className="flex items-start justify-between gap-2">
           <div>
             <div
@@ -330,8 +333,15 @@ export function DrydockModal({
                 {Object.values(QUANTUM_TECH).map((spec) => {
                   const rank = meta.quantumTech?.[spec.id] || 0;
                   const maxed = rank >= spec.maxRank;
+                  const unlocked = isQuantumTechUnlocked(
+                    spec.id,
+                    meta,
+                    currentHull
+                  );
+                  const prereq = QUANTUM_TECH_PREREQS[spec.id];
                   const cost = getQuantumTechCost(spec.id, rank);
-                  const canAfford = !maxed && coresBank >= cost;
+                  const canAfford = !maxed && unlocked && coresBank >= cost;
+
                   return (
                     <div
                       key={spec.id}
@@ -345,7 +355,9 @@ export function DrydockModal({
                           </span>
                         </div>
                         <div className="mt-0.5 text-xs text-slate-400">
-                          {spec.desc}
+                          {unlocked || !prereq
+                            ? spec.desc
+                            : `REQ: ${prereq.label} INSTALLED`}
                         </div>
                       </div>
                       <button
@@ -354,12 +366,18 @@ export function DrydockModal({
                         className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
                           maxed
                             ? "bg-cyan-950 text-cyan-300"
+                            : !unlocked
+                            ? "bg-slate-900 text-slate-500"
                             : canAfford
                             ? "bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-[0.98]"
                             : "bg-slate-800 text-slate-500"
                         }`}
                       >
-                        {maxed ? "INSTALLED" : `${formatCompact(cost)} CORES`}
+                        {maxed
+                          ? "INSTALLED"
+                          : !unlocked
+                          ? "LOCKED"
+                          : `${formatCompact(cost)} CORES`}
                       </button>
                     </div>
                   );
@@ -369,7 +387,6 @@ export function DrydockModal({
           )}
         </div>
 
-        {/* Footer Actions: 3 exits in loss mode vs. next-round launch in victory mode */}
         {/* Footer Actions: 3 exits in loss mode vs. next-round launch in victory mode */}
         <div className="mt-3 space-y-2 border-t border-slate-800 pt-3 font-mono">
           {isLossMode ? (

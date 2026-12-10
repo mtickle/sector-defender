@@ -132,16 +132,16 @@ export class SectorSimulation {
           this.meta?.quantumCores || 0
         );
         const cr = Math.round(
-          (ent.credits || 0) * (1 + (this.round - 1) * 0.08) * creditMult
+          (ent.credits || 0) * (1 + (this.round - 1) * 0.08) * creditMult * 0.65
         );
         this.credits += cr;
         this.runCreditsEarned += cr;
         this.stats.creditsEarned += cr;
 
-        const minPct = 0.1;
-        const maxPct = 0.3;
+        const minPct = 0.05;
+        const maxPct = 0.15;
         const rollPct = minPct + Math.random() * (maxPct - minPct);
-        const heal = Math.max(8, Math.round(this.getMaxShield() * rollPct));
+        const heal = Math.max(5, Math.round(this.getMaxShield() * rollPct));
         const beforeShield = this.shield;
         this.shield = Math.min(this.getMaxShield(), this.shield + heal);
         const actualHeal = Math.round(this.shield - beforeShield);
@@ -224,7 +224,7 @@ export class SectorSimulation {
     this.isBonusMeteorRound = roundNumber % interval === 0;
     this.bonusDuration = ECONOMY_RULES.bonusMeteorDurationSeconds || 10.0;
     this.bonusTimer = this.isBonusMeteorRound ? this.bonusDuration : 0;
-    this.bonusBannerTimer = this.isBonusMeteorRound ? 2.4 : 0;
+    this.bonusBannerTimer = this.isBonusMeteorRound ? 3.5 : 0;
 
     // Boss Dreadnoughts appear on rounds 3, 8, 13...
     this.isBossRound =

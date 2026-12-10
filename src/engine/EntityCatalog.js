@@ -37,7 +37,7 @@ export const ENTITY_TYPES = {
     label: "Pirate",
     points: 150,
     credits: 55,
-    baseHp: 85,
+    baseHp: 100,
     radius: 17,
     speed: 74,
     damage: 22,

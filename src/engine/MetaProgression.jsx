@@ -18,11 +18,27 @@ export {
   WEAPON_ARMORY,
   QUANTUM_TECH,
   HULL_PROFILES,
+  MARKETPLACE_EXCHANGES,
 } from "./GameBalanceConfig";
 
 export function resetMeta() {
   localStorage.removeItem(ECONOMY_RULES.storageKey);
   return loadMeta();
+}
+
+export const QUANTUM_TECH_PREREQS = {
+  auxMissiles: { weaponKey: "missiles", label: "SEEKER PODS" },
+  auxPatriot: { weaponKey: "patriot", label: "INTERCEPTORS" },
+  teslaChain: { weaponKey: "tesla", label: "ELECTRIC BOLTS" },
+};
+
+export function isQuantumTechUnlocked(techKey, meta, hullProfile) {
+  const req = QUANTUM_TECH_PREREQS[techKey];
+  if (!req) return true;
+
+  const armoryRank = meta?.weaponLevels?.[req.weaponKey] || 0;
+  const hullBonus = hullProfile?.bonuses?.[req.weaponKey] || 0;
+  return armoryRank > 0 || hullBonus > 0;
 }
 
 export function createEmptyKillLedger() {

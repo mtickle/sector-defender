@@ -61,8 +61,8 @@ export function spawnSupplyPod(sim) {
   const isGems = Math.random() < 0.45;
   const diff = sim.getDifficulty();
   const amount = isGems
-    ? Math.max(3, Math.round((3 + sim.round * 0.8) * diff.gemBonusMult))
-    : Math.round((90 + sim.round * 45) * Math.pow(1.18, sim.round - 1));
+    ? Math.max(2, Math.round((2 + sim.round * 0.5) * diff.gemBonusMult))
+    : Math.round((65 + sim.round * 32) * Math.pow(1.14, sim.round - 1));
 
   sim.entities.push({
     id: sim.nextId++,
@@ -312,6 +312,10 @@ export function updateWaveSpawning(sim, dt) {
 
   // Red Alert Bonus Meteor Shower (every 5th round, 10 seconds, non-lethal)
   if (sim.isBonusMeteorRound) {
+    if ((sim.bonusBannerTimer || 0) > 0) {
+      return;
+    }
+
     sim.bonusTimer = Math.max(0, sim.bonusTimer - dt);
     if (sim.bonusTimer <= 0) {
       sim.spawningHalted = true;

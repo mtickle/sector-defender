@@ -425,6 +425,15 @@ function renderArena(ctx, sim, lockedTargetId) {
       ctx.fill();
       ctx.stroke();
     } else if (ent.kind === "SALVAGE") {
+      const pulse = 0.5 + 0.5 * Math.sin(nowSec * 6.5 + ent.id);
+      ctx.strokeStyle = ent.color;
+      ctx.globalAlpha = 0.35 + pulse * 0.45;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, ent.radius + (4 + pulse * 6) * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
       const s = ent.radius * 0.68;
       ctx.fillRect(-s, -s, s * 2, s * 2);
       ctx.strokeRect(-s, -s, s * 2, s * 2);

@@ -3,6 +3,7 @@ import { AudioSynth } from "../engine/AudioSynth";
 import { SectorSimulation } from "../engine/SectorSimulation";
 import { TacticalTriageAI } from "../engine/TacticalTriageAI";
 import {
+  HULL_PROFILES,
   loadMeta,
   saveMeta,
   resetMeta,
@@ -10,6 +11,7 @@ import {
   getPermUpgradeCost,
   getWeaponUpgradeCost,
   getQuantumTechCost,
+  isQuantumTechUnlocked,
 } from "../engine/MetaProgression";
 
 const HOTKEY_MAP = {
@@ -106,6 +108,34 @@ export function useSectorGame() {
   }, [roundSummary, postMortem, syncHud]);
 
   const actions = {
+    exchangeCurrency: (exchangeId) => {
+      const offer = MARKETPLACE_EXCHANGES[exchangeId];
+      const sim = simRef.current;
+      if (!offer || !sim) return false;
+
+      const availableCr = sim.credits || 0;
+      const availableGems = meta.gems || 0;
+      if (availableCr < offer.giveCredits || availableGems < offer.giveGems) {
+        return false;
+      }
+
+      if (offer.giveCredits > 0) {
+        sim.credits = Math.max(0, availableCr - offer.giveCredits);
+      }
+
+      const nextMeta = saveMeta({
+        ...meta,
+        gems: availableGems - offer.giveGems + offer.receiveGems,
+        quantumCores: (meta.quantumCores || 0) + offer.receiveCores,
+      });
+
+      setMeta(nextMeta);
+      sim.meta = nextMeta;
+      audioRef.current?.playUpgrade();
+      syncHud();
+      return true;
+    },
+
     setDifficulty: (nextLevel) => {
       const clamped = Math.max(0, Math.min(20, Number(nextLevel)));
       setMeta((prev) => {
@@ -214,6 +244,9 @@ export function useSectorGame() {
     },
 
     buyQuantumTech: (key) => {
+      const hullProfile = HULL_PROFILES[meta?.selectedHull || "VANGUARD"];
+      if (!isQuantumTechUnlocked(key, meta, hullProfile)) return;
+
       const tech = meta.quantumTech || {};
       const rank = tech[key] || 0;
       const cost = getQuantumTechCost(key, rank);
@@ -225,7 +258,7 @@ export function useSectorGame() {
         quantumTech: { ...tech, [key]: rank + 1 },
       });
       setMeta(nextMeta);
-      simRef.current.meta = nextMeta;
+      if (simRef.current) simRef.current.meta = nextMeta;
       audioRef.current?.playUpgrade();
       syncHud();
     },
