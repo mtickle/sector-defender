@@ -522,6 +522,7 @@ export class SectorSimulation {
         (e) =>
           !e.dead &&
           e.kind !== "SUPPLY_POD" &&
+          e.kind !== "SALVAGE" &&
           e.x >= 0 &&
           e.x <= this.width &&
           e.y >= 0 &&
@@ -746,6 +747,7 @@ export class SectorSimulation {
       (e) =>
         !e.dead &&
         e.kind !== "SUPPLY_POD" &&
+        e.kind !== "SALVAGE" &&
         e.x >= inset &&
         e.x <= this.width - inset &&
         e.y >= inset &&

@@ -259,7 +259,8 @@ export function detonateEmpPulse(sim, onKillEntity) {
   }
 
   for (const ent of sim.entities) {
-    if (ent.dead || ent.kind === "SUPPLY_POD") continue;
+    if (ent.dead || ent.kind === "SUPPLY_POD" || ent.kind === "SALVAGE")
+      continue;
     const dx = ent.x - cx;
     const dy = ent.y - cy;
     const dist = Math.hypot(dx, dy);
@@ -309,12 +310,16 @@ export function updateOrdnanceGuidance(sim, dt) {
     }
 
     let target = sim.entities.find(
-      (e) => !e.dead && e.kind !== "SUPPLY_POD" && e.id === m.targetId
+      (e) =>
+        !e.dead &&
+        e.kind !== "SUPPLY_POD" &&
+        e.kind !== "SALVAGE" &&
+        e.id === m.targetId
     );
     if (!target) {
       let bestDist = Infinity;
       for (const e of sim.entities) {
-        if (e.dead || e.kind === "SUPPLY_POD") continue;
+        if (e.dead || e.kind === "SUPPLY_POD" || e.kind === "SALVAGE") continue;
         const d = Math.hypot(e.x - m.x, e.y - m.y);
         if (d < bestDist) {
           bestDist = d;

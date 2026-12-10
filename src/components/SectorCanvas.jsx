@@ -68,7 +68,7 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
       cancelAnimationFrame(rafId);
       observer.disconnect();
     };
-  }, [simRef, aiRef, aiEnabled]);
+  }, [aiEnabled]);
 
   const handlePointerDown = (e) => {
     const canvas = canvasRef.current;
@@ -98,6 +98,8 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
 }
 
 function renderArena(ctx, sim, lockedTargetId) {
+  if (!sim || !sim.width || !sim.height) return;
+
   const w = sim.width;
   const h = sim.height;
   const cx = w / 2;
@@ -354,7 +356,14 @@ function renderArena(ctx, sim, lockedTargetId) {
       ctx.stroke();
     }
 
-    ctx.rotate(ent.rot);
+    const heading =
+      ent.kind === "PIRATE" || ent.kind === "COMET" || ent.kind === "DART"
+        ? Math.hypot(ent.vx || 0, ent.vy || 0) > 1
+          ? Math.atan2(ent.vy, ent.vx)
+          : ent.rot
+        : ent.rot;
+
+    ctx.rotate(heading);
     ctx.strokeStyle = ent.flash > 0.2 ? "#ffffff" : ent.color;
     ctx.fillStyle = "rgba(15, 23, 42, 0.84)";
     ctx.lineWidth = (ent.kind === "DREADNOUGHT" ? 2.2 : 1.5) * scale;
@@ -373,11 +382,29 @@ function renderArena(ctx, sim, lockedTargetId) {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-    } else if (
-      ent.kind === "PIRATE" ||
-      ent.kind === "COMET" ||
-      ent.kind === "DART"
-    ) {
+    } else if (ent.kind === "COMET") {
+      // Coma / tail streak behind the diamond core
+      ctx.fillStyle = ent.color;
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(-ent.radius * 1.65, -ent.radius * 0.28);
+      ctx.lineTo(-ent.radius * 1.65, ent.radius * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Elongated diamond core aligned with flight heading
+      ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+      ctx.beginPath();
+      ctx.moveTo(ent.radius * 1.2, 0);
+      ctx.lineTo(0, -ent.radius * 0.55);
+      ctx.lineTo(-ent.radius * 0.95, 0);
+      ctx.lineTo(0, ent.radius * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (ent.kind === "PIRATE" || ent.kind === "DART") {
       ctx.fillStyle = ent.color;
       ctx.globalAlpha = 0.35;
       ctx.beginPath();
