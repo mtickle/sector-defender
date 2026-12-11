@@ -44,7 +44,13 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
       const sim = simRef.current;
       const ai = aiRef.current;
 
-      if (sim && !sim.gameOver && !sim.roundComplete) {
+      if (
+        sim &&
+        !sim.gameOver &&
+        !sim.shipDying &&
+        !sim.roundComplete &&
+        !sim.roundExitPhase
+      ) {
         if (aiEnabled && ai) {
           const snapshot = sim.getSensorSnapshot();
           const cmd = ai.think(snapshot, dt);
@@ -53,6 +59,8 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
         } else {
           activeTargetIdRef.current = null;
         }
+      } else {
+        activeTargetIdRef.current = null;
       }
 
       if (sim) {
@@ -503,36 +511,75 @@ function renderArena(ctx, sim, lockedTargetId) {
   }
   ctx.globalAlpha = 1;
 
-  // Player Shield Ring & Turret Ship
-  if (!sim.gameOver) {
+  // Hull breakup shards during ship destruction
+  if (sim.shipDying && Array.isArray(sim.shipDebris)) {
+    for (const d of sim.shipDebris) {
+      if (d.alpha <= 0) continue;
+      ctx.save();
+      ctx.globalAlpha = d.alpha;
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.rot);
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = d.color;
+      ctx.lineWidth = 1.6 * scale;
+      const s = d.size * scale;
+      ctx.beginPath();
+      ctx.moveTo(s, 0);
+      ctx.lineTo(-s * 0.7, -s * 0.55);
+      ctx.lineTo(-s * 0.4, s * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Player Shield Ring & Turret Ship (hidden while breaking apart or after game over)
+  if (!sim.gameOver && !sim.shipDying) {
     const shieldRatio = Math.max(
       0,
       sim.shield / Math.max(1, sim.getMaxShield())
     );
     const shipRadius = 17 * scale;
+    const shipX = cx + (sim.roundExitOffsetX || 0);
+    const shipY = cy + (sim.roundExitOffsetY || 0);
+    const isDeparting = sim.roundExitPhase === "DEPART";
 
-    ctx.strokeStyle =
-      sim.hitFlash > 0.1
-        ? "#f43f5e"
-        : shieldRatio < 0.3
-        ? "rgba(244, 63, 94, 0.7)"
-        : isRedAlert
-        ? "rgba(252, 165, 165, 0.65)"
-        : "rgba(34, 211, 238, 0.5)";
-    ctx.lineWidth = 2 * scale;
-    ctx.beginPath();
-    ctx.arc(
-      cx,
-      cy,
-      shipRadius,
-      -Math.PI / 2,
-      -Math.PI / 2 + Math.PI * 2 * shieldRatio
-    );
-    ctx.stroke();
+    if (!sim.roundExitPhase) {
+      ctx.strokeStyle =
+        sim.hitFlash > 0.1
+          ? "#f43f5e"
+          : shieldRatio < 0.3
+          ? "rgba(244, 63, 94, 0.7)"
+          : isRedAlert
+          ? "rgba(252, 165, 165, 0.65)"
+          : "rgba(34, 211, 238, 0.5)";
+      ctx.lineWidth = 2 * scale;
+      ctx.beginPath();
+      ctx.arc(
+        shipX,
+        shipY,
+        shipRadius,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * shieldRatio
+      );
+      ctx.stroke();
+    }
 
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(sim.turretAngle);
+    ctx.translate(shipX, shipY);
+    ctx.rotate(sim.turretAngle + (sim.shipSpinAngle || 0));
+
+    if (isDeparting) {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
+      ctx.beginPath();
+      ctx.moveTo(-6 * scale, 0);
+      ctx.lineTo(-22 * scale, -5.5 * scale);
+      ctx.lineTo(-22 * scale, 5.5 * scale);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     ctx.fillStyle = "#0f172a";
     ctx.strokeStyle = isRedAlert ? "#fca5a5" : "#22d3ee";

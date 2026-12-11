@@ -103,7 +103,15 @@ export class SectorSimulation {
   }
 
   collectSalvageAt(x, y) {
-    if (this.paused || this.gameOver || this.roundComplete) return false;
+    if (
+      this.paused ||
+      this.gameOver ||
+      this.shipDying ||
+      this.roundComplete ||
+      this.roundExitPhase
+    ) {
+      return false;
+    }
     for (const ent of this.entities) {
       if (ent.dead || ent.kind !== "SALVAGE") continue;
       const tapRadius = (ent.radius || 15) + 32;
@@ -165,7 +173,15 @@ export class SectorSimulation {
   }
 
   collectSupplyPodAt(x, y) {
-    if (this.paused || this.gameOver || this.roundComplete) return false;
+    if (
+      this.paused ||
+      this.gameOver ||
+      this.shipDying ||
+      this.roundComplete ||
+      this.roundExitPhase
+    ) {
+      return false;
+    }
     for (const ent of this.entities) {
       if (ent.dead || ent.kind !== "SUPPLY_POD") continue;
       const tapRadius = (ent.radius || 14) + 32;
@@ -248,6 +264,19 @@ export class SectorSimulation {
     this.spawningHalted = false;
     this.mopUpTimer = 0;
     this.victoryDelayTimer = 0;
+
+    // Victory & destruction animation state
+    this.roundExitPhase = null; // null | "PAUSE" | "DEPART" | "AFTER_PAUSE"
+    this.roundExitTimer = 0;
+    this.shipSpinAngle = 0;
+    this.shipExitAngle = -Math.PI / 2;
+    this.shipExitSpeed = 0;
+    this.shipExitOffsetX = 0;
+    this.shipExitOffsetY = 0;
+
+    this.shipDying = false;
+    this.shipDeathTimer = 0;
+    this.shipDebris = [];
 
     const hull =
       HULL_PROFILES[meta?.selectedHull || "VANGUARD"] || HULL_PROFILES.VANGUARD;
@@ -417,7 +446,9 @@ export class SectorSimulation {
 
     if (
       this.gameOver ||
+      this.shipDying ||
       this.roundComplete ||
+      this.roundExitPhase ||
       !(key in this.upgrades) ||
       this.isMaxed(key)
     ) {
@@ -449,7 +480,15 @@ export class SectorSimulation {
   }
 
   applyCommand({ aimAngle, fire, triggerEmp }, dt) {
-    if (this.paused || this.gameOver || this.roundComplete) return;
+    if (
+      this.paused ||
+      this.gameOver ||
+      this.shipDying ||
+      this.roundComplete ||
+      this.roundExitPhase
+    ) {
+      return;
+    }
 
     if (typeof aimAngle === "number" && Number.isFinite(aimAngle)) {
       let diff = aimAngle - this.turretAngle;
@@ -470,6 +509,99 @@ export class SectorSimulation {
 
     if (triggerEmp && this.empCooldown <= 0) {
       detonateEmpPulse(this, (ent, award) => killEntity(this, ent, award));
+    }
+  }
+
+  _beginRoundExitSequence() {
+    if (
+      this.roundExitPhase ||
+      this.roundComplete ||
+      this.gameOver ||
+      this.shipDying
+    ) {
+      return;
+    }
+    this.roundExitPhase = "PAUSE";
+    this.roundExitTimer = 0;
+    this.shipSpinAngle = 0;
+    this.shipExitAngle = Math.random() * Math.PI * 2;
+    this.shipExitSpeed = 0;
+    this.shipExitOffsetX = 0;
+    this.shipExitOffsetY = 0;
+    this.entities = [];
+    this.projectiles = [];
+    this.missiles = [];
+    this.patriotMissiles = [];
+    this.enemyBolts = [];
+  }
+
+  _updateRoundExitSequence(dt) {
+    this.roundExitTimer += dt;
+
+    if (this.roundExitPhase === "PAUSE") {
+      // ~1.0s beat after the last target clears
+      if (this.roundExitTimer >= 1.0) {
+        this.roundExitPhase = "DEPART";
+        this.roundExitTimer = 0;
+        this.shipExitSpeed = 140;
+      }
+      return;
+    }
+
+    if (this.roundExitPhase === "DEPART") {
+      // Phase A (first 0.45s): brisk victory spin in place
+      if (this.roundExitTimer < 0.45) {
+        this.shipSpinAngle += dt * 18;
+      } else {
+        // Phase B: point nose cleanly along exit vector and boost off-screen
+        this.shipSpinAngle = this.shipExitAngle - this.turretAngle;
+        this.shipExitSpeed = Math.min(1450, this.shipExitSpeed + dt * 2200);
+      }
+
+      this.shipExitOffsetX +=
+        Math.cos(this.shipExitAngle) * this.shipExitSpeed * dt;
+      this.shipExitOffsetY +=
+        Math.sin(this.shipExitAngle) * this.shipExitSpeed * dt;
+
+      const margin = Math.max(this.width, this.height) * 0.6;
+      if (Math.hypot(this.shipExitOffsetX, this.shipExitOffsetY) >= margin) {
+        this.roundExitPhase = "AFTER_PAUSE";
+        this.roundExitTimer = 0;
+      }
+      return;
+    }
+
+    if (this.roundExitPhase === "AFTER_PAUSE") {
+      // ~1.0s quiet beat off-screen before opening Drydock
+      if (this.roundExitTimer >= 1.0) {
+        this.roundExitPhase = null;
+        this._completeRound();
+      }
+    }
+  }
+
+  _updateShipDeathSequence(dt) {
+    this.shipDeathTimer += dt;
+
+    for (const d of this.shipDebris) {
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.vx *= 0.96;
+      d.vy *= 0.96;
+      d.rot += d.rotSpeed * dt;
+      if (this.shipDeathTimer > 0.45) {
+        d.alpha = Math.max(0, d.alpha - dt * 0.85);
+      }
+    }
+
+    // ~0.45s breakup + ~1.0s moment of silence before game-over modal
+    if (this.shipDeathTimer >= 1.45 && !this.gameOver) {
+      this.shipDying = false;
+      this.gameOver = true;
+      this.destroyTimer = 0;
+      if (this.onGameOver) {
+        this.onGameOver(this.getPostMortem());
+      }
     }
   }
 
@@ -495,6 +627,16 @@ export class SectorSimulation {
     }
 
     this._updateEffects(clampedDt);
+
+    if (this.shipDying) {
+      this._updateShipDeathSequence(clampedDt);
+      return;
+    }
+
+    if (this.roundExitPhase) {
+      this._updateRoundExitSequence(clampedDt);
+      return;
+    }
 
     if (this.gameOver || this.roundComplete) {
       if (this.gameOver) this.destroyTimer += clampedDt;
@@ -574,11 +716,10 @@ export class SectorSimulation {
     this.enemyBolts = this.enemyBolts.filter((eb) => !eb.dead);
     this.entities = this.entities.filter((e) => !e.dead);
 
-    // Bonus Meteor Shower completion check
+    // Bonus Meteor Shower completion check (same victory spin-and-launch)
     if (this.isBonusMeteorRound) {
       if (this.bonusTimer <= 0 && !this.roundComplete && !this.gameOver) {
-        this.entities = [];
-        this._completeRound();
+        this._beginRoundExitSequence();
       }
       return;
     }
@@ -598,10 +739,7 @@ export class SectorSimulation {
       }
 
       if (this.entities.length === 0) {
-        this.victoryDelayTimer += clampedDt;
-        if (this.victoryDelayTimer >= 0.55) {
-          this._completeRound();
-        }
+        this._beginRoundExitSequence();
       }
     }
   }
@@ -652,7 +790,15 @@ export class SectorSimulation {
   }
 
   _damageShip(amount, angle) {
-    if (this.gameOver || this.roundComplete || this.isBonusMeteorRound) return;
+    if (
+      this.gameOver ||
+      this.shipDying ||
+      this.roundComplete ||
+      this.roundExitPhase ||
+      this.isBonusMeteorRound
+    ) {
+      return;
+    }
     this.shield = Math.max(0, this.shield - amount);
     this.hitFlash = 1;
     this.hitAngle = angle;
@@ -661,8 +807,8 @@ export class SectorSimulation {
     this.comboTimer = 0;
 
     if (this.shield <= 0) {
-      this.gameOver = true;
-      this.destroyTimer = 0;
+      this.shipDying = true;
+      this.shipDeathTimer = 0;
       const cx = this.width / 2;
       const cy = this.height / 2;
       this.audio?.playExplosion(true);
@@ -676,7 +822,25 @@ export class SectorSimulation {
         alpha: 1,
         color: "#f43f5e",
       });
-      if (this.onGameOver) this.onGameOver(this.getPostMortem());
+
+      // Hull breakup shards
+      const shardCount = 8;
+      this.shipDebris = Array.from({ length: shardCount }, (_, i) => {
+        const ang =
+          (i / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        const spd = 75 + Math.random() * 145;
+        return {
+          x: cx + Math.cos(ang) * 4,
+          y: cy + Math.sin(ang) * 4,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          rot: ang,
+          rotSpeed: (Math.random() - 0.5) * 10,
+          size: 7 + Math.random() * 5,
+          color: i % 2 === 0 ? "#22d3ee" : "#f43f5e",
+          alpha: 1,
+        };
+      });
     }
   }
 
@@ -773,7 +937,7 @@ export class SectorSimulation {
       bulletSpeed: this.getBulletSpeed(),
       shieldRatio: this.shield / Math.max(1, this.getMaxShield()),
       empReady: this.empCooldown <= 0,
-      gameOver: this.gameOver,
+      gameOver: this.gameOver || this.shipDying,
       threats: Object.freeze(
         visibleThreats.map((e) => {
           const inbound = inboundMap.get(e.id) || { count: 0, damage: 0 };
