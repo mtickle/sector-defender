@@ -12,6 +12,7 @@ import {
   getWeaponUpgradeCost,
   getQuantumTechCost,
   isQuantumTechUnlocked,
+  MARKETPLACE_EXCHANGES,
 } from "../engine/MetaProgression";
 
 const HOTKEY_MAP = {
@@ -109,24 +110,29 @@ export function useSectorGame() {
 
   const actions = {
     exchangeCurrency: (exchangeId) => {
-      const offer = MARKETPLACE_EXCHANGES[exchangeId];
+      const offer = MARKETPLACE_EXCHANGES?.[exchangeId];
       const sim = simRef.current;
       if (!offer || !sim) return false;
 
+      const giveCredits = offer.giveCredits || 0;
+      const giveGems = offer.giveGems || 0;
+      const receiveGems = offer.receiveGems || 0;
+      const receiveCores = offer.receiveCores || 0;
+
       const availableCr = sim.credits || 0;
       const availableGems = meta.gems || 0;
-      if (availableCr < offer.giveCredits || availableGems < offer.giveGems) {
+      if (availableCr < giveCredits || availableGems < giveGems) {
         return false;
       }
 
-      if (offer.giveCredits > 0) {
-        sim.credits = Math.max(0, availableCr - offer.giveCredits);
+      if (giveCredits > 0) {
+        sim.credits = Math.max(0, availableCr - giveCredits);
       }
 
       const nextMeta = saveMeta({
         ...meta,
-        gems: availableGems - offer.giveGems + offer.receiveGems,
-        quantumCores: (meta.quantumCores || 0) + offer.receiveCores,
+        gems: availableGems - giveGems + receiveGems,
+        quantumCores: (meta.quantumCores || 0) + receiveCores,
       });
 
       setMeta(nextMeta);

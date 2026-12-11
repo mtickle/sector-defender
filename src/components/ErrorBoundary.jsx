@@ -1,43 +1,65 @@
-import React from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { Component } from "react";
 
-export class ErrorBoundary extends React.Component {
+export class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, errorMessage: "" };
   }
 
   static getDerivedStateFromError(error) {
-    return { hasError: true, error };
+    return {
+      hasError: true,
+      errorMessage: error?.message || "An unexpected rendering error occurred.",
+    };
   }
 
-  componentDidCatch(error, errorInfo) {
-    console.error("System Error Caught:", error, errorInfo);
+  componentDidCatch(error, info) {
+    console.error("App ErrorBoundary caught an error:", error, info);
   }
+
+  handleRecover = () => {
+    this.setState({ hasError: false, errorMessage: "" });
+  };
+
+  handleReload = () => {
+    window.location.reload();
+  };
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-950 flex items-center justify-center text-white p-4">
-          <div className="bg-slate-900 border border-red-900/30 rounded-2xl p-8 max-w-md w-full shadow-2xl relative overflow-hidden text-center">
-            <div className="absolute top-0 left-0 w-full h-1 bg-red-500"></div>
-            <div className="inline-flex items-center justify-center p-3 bg-red-950/50 rounded-full mb-6 border border-red-900/50">
-              <AlertTriangle className="w-8 h-8 text-red-500" />
+        <div className="flex h-dvh w-screen items-center justify-center bg-slate-950 p-4 font-mono text-slate-100">
+          <div className="w-full max-w-md rounded-2xl border border-rose-500/45 bg-slate-900/95 p-5 shadow-2xl">
+            <div className="text-xs font-bold tracking-[0.2em] text-rose-400">
+              SYSTEM FAULT • RENDER BOUNDARY
             </div>
-            <h1 className="text-2xl font-black mb-2 text-white">System Malfunction</h1>
-            <p className="text-slate-400 mb-8 text-sm">
-              {this.state.error?.message || "An unexpected error occurred in the component tree."}
+            <h1 className="mt-1 text-lg font-black text-white">
+              DISPLAY INTERRUPTED
+            </h1>
+            <p className="mt-2 rounded-lg border border-slate-800 bg-slate-950/80 p-2.5 text-xs text-slate-300">
+              {this.state.errorMessage}
             </p>
-            <button 
-              onClick={() => window.location.reload()}
-              className="py-2 px-6 bg-white text-slate-950 font-bold rounded-lg transition-all hover:bg-slate-200"
-            >
-              Reboot System
-            </button>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={this.handleRecover}
+                className="flex-1 rounded-xl border border-cyan-400/50 bg-cyan-950/50 py-2 text-xs font-bold tracking-wider text-cyan-200 transition hover:bg-cyan-900/50"
+              >
+                TRY RECOVER
+              </button>
+              <button
+                type="button"
+                onClick={this.handleReload}
+                className="flex-1 rounded-xl bg-cyan-400 py-2 text-xs font-black tracking-wider text-slate-950 transition hover:bg-cyan-300"
+              >
+                RELOAD APP
+              </button>
+            </div>
           </div>
         </div>
       );
     }
+
     return this.props.children;
   }
 }

@@ -354,10 +354,10 @@ export function DrydockModal({
                     key={offer.id}
                     className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300 sm:text-sm">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300 sm:text-xs">
                         <span className="truncate">{offer.title}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-cyan-300">
+                        <span className="shrink-0 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-cyan-300">
                           {gainParts.join(" + ")}
                         </span>
                       </div>
@@ -365,13 +365,15 @@ export function DrydockModal({
                         {offer.desc}
                       </div>
                     </div>
+
                     <button
+                      type="button"
                       disabled={!canAfford}
                       onClick={() => onExchangeCurrency?.(offer.id)}
-                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-right text-xs font-bold leading-tight transition ${
+                      className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-right text-xs font-bold leading-tight transition ${
                         canAfford
                           ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-[0.98]"
-                          : "bg-slate-800 text-slate-500"
+                          : "cursor-not-allowed bg-slate-800 text-slate-500"
                       }`}
                     >
                       {costParts.join(" + ")}
@@ -399,9 +401,7 @@ export function DrydockModal({
                 isLossMode ? "text-rose-400" : "text-cyan-400"
               }`}
             >
-              {isLossMode
-                ? "EMERGENCY REFIT • HULL BREACH"
-                : "SECTOR DRYDOCK & REFIT"}
+              {isLossMode ? "EMERGENCY REFIT" : "SECTOR DRYDOCK & REFIT"}
             </div>
             <h2 className="font-mono text-xl font-black tracking-wide text-white">
               {isLossMode
@@ -409,18 +409,32 @@ export function DrydockModal({
                 : `ROUND ${activeRound} CLEARED`}
             </h2>
           </div>
-
-          <div className="text-right font-mono text-sm tabular-nums">
+          <div className="text-right font-mono text-xs tabular-nums leading-snug">
             {!isLossMode && roundSummary && (
               <div className="font-bold text-fuchsia-400">
-                +{formatCompact(roundSummary.gemsEarned)} GEMS
+                ROUND +{formatCompact(roundSummary.gemsEarned)} GEMS
               </div>
             )}
-            <div className="text-slate-300">
-              +{formatCompact(meta.gems)} GEMS
+            <div className="text-slate-200">
+              BANK:{" "}
+              <span className="font-semibold text-white">
+                {formatCompact(meta.gems)}
+              </span>{" "}
+              GEMS
             </div>
             <div className="text-slate-300">
-              +{formatCompact(coresBank)} CORES
+              BANK:{" "}
+              <span className="font-semibold text-white">
+                {formatCompact(coresBank)}
+              </span>{" "}
+              CORES
+            </div>
+            <div className="text-emerald-300/90">
+              BANK:{" "}
+              <span className="font-semibold text-emerald-200">
+                {formatCompact(credits)}
+              </span>{" "}
+              CR
             </div>
           </div>
         </div>

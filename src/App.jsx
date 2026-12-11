@@ -7,8 +7,9 @@ import { DrydockModal } from "./components/DrydockModal";
 import { GameOverModal } from "./components/GameOverModal";
 import { useState } from "react";
 import { HelpModal } from "./components/HelpModal";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 
-export default function App() {
+function SectorDefenderShell() {
   const {
     simRef,
     aiRef,
@@ -28,7 +29,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative flex h-[100dvh] w-screen flex-col justify-between overflow-hidden bg-slate-950 text-slate-100 select-none">
+    <div className="relative flex h-dvh w-screen flex-col justify-between overflow-hidden bg-slate-950 text-slate-100 select-none">
       <TopTelemetryHud
         hud={hud}
         meta={meta}
@@ -116,5 +117,13 @@ export default function App() {
         />
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <SectorDefenderShell />
+    </ErrorBoundary>
   );
 }
