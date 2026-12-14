@@ -24,6 +24,8 @@ import { updateWaveSpawning, updateEntitiesAndBolts } from "./WaveDirector";
 import { resolveProjectileCollisions, killEntity } from "./CombatResolver";
 import { formatCompact } from "../utils/formatters";
 
+const HOSTILE_VIEWPORT_INSET = 16;
+
 export class SectorSimulation {
   constructor(audio, meta = loadMeta()) {
     this.audio = audio;
@@ -102,131 +104,136 @@ export class SectorSimulation {
     );
   }
 
-  collectSalvageAt(x, y) {
-    if (
+  _canInteractWithArena() {
+    return !(
       this.paused ||
       this.gameOver ||
       this.shipDying ||
       this.roundComplete ||
       this.roundExitPhase
-    ) {
-      return false;
-    }
+    );
+  }
+
+  _hasVisibleHostileTarget(inset = HOSTILE_VIEWPORT_INSET) {
+    const minX = inset;
+    const maxX = this.width - inset;
+    const minY = inset;
+    const maxY = this.height - inset;
+
     for (const ent of this.entities) {
-      if (ent.dead || ent.kind !== "SALVAGE") continue;
-      const tapRadius = (ent.radius || 15) + 32;
-      if (Math.hypot(ent.x - x, ent.y - y) <= tapRadius) {
-        ent.dead = true;
-        this.audio?.playUpgrade();
-        this.shockwaves.push({
-          x: ent.x,
-          y: ent.y,
-          radius: 8,
-          maxRadius: 72,
-          alpha: 0.95,
-          color: ent.color || "#fbbf24",
-        });
-        this._spawnParticles(ent.x, ent.y, ent.color || "#fbbf24", 18);
-
-        if (this.stats?.killsByKind && "SALVAGE" in this.stats.killsByKind) {
-          this.stats.killsByKind.SALVAGE += 1;
-        }
-        if (this.lifetimeKillsByKind) {
-          this.lifetimeKillsByKind.SALVAGE =
-            (this.lifetimeKillsByKind.SALVAGE || 0) + 1;
-        }
-
-        const { creditMult } = getPrestigeMultipliers(
-          this.meta?.quantumCores || 0
-        );
-        const cr = Math.round(
-          (ent.credits || 0) * (1 + (this.round - 1) * 0.08) * creditMult * 0.65
-        );
-        this.credits += cr;
-        this.runCreditsEarned += cr;
-        this.stats.creditsEarned += cr;
-
-        const minPct = 0.05;
-        const maxPct = 0.15;
-        const rollPct = minPct + Math.random() * (maxPct - minPct);
-        const heal = Math.max(5, Math.round(this.getMaxShield() * rollPct));
-        const beforeShield = this.shield;
-        this.shield = Math.min(this.getMaxShield(), this.shield + heal);
-        const actualHeal = Math.round(this.shield - beforeShield);
-
-        if (this.meta) {
-          this.meta.gems = (this.meta.gems || 0) + 1;
-          saveMeta(this.meta);
-        }
-
-        const shieldLabel = actualHeal > 0 ? ` • +${actualHeal} SHD` : "";
-        this._spawnFloatingText(
-          ent.x,
-          ent.y - 10,
-          `+1 GEM • +${formatCompact(cr)} CR${shieldLabel}`,
-          "#fbbf24"
-        );
+      if (ent.dead || ent.kind === "SUPPLY_POD" || ent.kind === "SALVAGE") {
+        continue;
+      }
+      if (ent.x >= minX && ent.x <= maxX && ent.y >= minY && ent.y <= maxY) {
         return true;
       }
     }
     return false;
   }
 
-  collectSupplyPodAt(x, y) {
-    if (
-      this.paused ||
-      this.gameOver ||
-      this.shipDying ||
-      this.roundComplete ||
-      this.roundExitPhase
-    ) {
-      return false;
+  _recordPickupFx(ent, particleCount) {
+    ent.dead = true;
+    this.audio?.playUpgrade();
+    this.shockwaves.push({
+      x: ent.x,
+      y: ent.y,
+      radius: 8,
+      maxRadius: 72,
+      alpha: 0.95,
+      color: ent.color,
+    });
+    this._spawnParticles(ent.x, ent.y, ent.color, particleCount);
+  }
+
+  collectSalvageAt(x, y) {
+    if (!this._canInteractWithArena()) return false;
+
+    for (const ent of this.entities) {
+      if (ent.dead || ent.kind !== "SALVAGE") continue;
+      const tapRadius = (ent.radius || 15) + 32;
+      if (Math.hypot(ent.x - x, ent.y - y) > tapRadius) continue;
+
+      this._recordPickupFx(ent, 18);
+
+      if (this.stats?.killsByKind && "SALVAGE" in this.stats.killsByKind) {
+        this.stats.killsByKind.SALVAGE += 1;
+      }
+      if (this.lifetimeKillsByKind) {
+        this.lifetimeKillsByKind.SALVAGE =
+          (this.lifetimeKillsByKind.SALVAGE || 0) + 1;
+      }
+
+      const { creditMult } = getPrestigeMultipliers(
+        this.meta?.quantumCores || 0
+      );
+      const cr = Math.round(
+        (ent.credits || 0) * (1 + (this.round - 1) * 0.08) * creditMult * 0.65
+      );
+      this.credits += cr;
+      this.runCreditsEarned += cr;
+      this.stats.creditsEarned += cr;
+
+      const healRoll = 0.05 + Math.random() * 0.1;
+      const heal = Math.max(5, Math.round(this.getMaxShield() * healRoll));
+      const beforeShield = this.shield;
+      this.shield = Math.min(this.getMaxShield(), this.shield + heal);
+      const actualHeal = Math.round(this.shield - beforeShield);
+
+      if (this.meta) {
+        this.meta.gems = (this.meta.gems || 0) + 1;
+        saveMeta(this.meta);
+      }
+
+      const shieldLabel = actualHeal > 0 ? ` • +${actualHeal} SHD` : "";
+      this._spawnFloatingText(
+        ent.x,
+        ent.y - 10,
+        `+1 GEM • +${formatCompact(cr)} CR${shieldLabel}`,
+        "#fbbf24"
+      );
+      return true;
     }
+    return false;
+  }
+
+  collectSupplyPodAt(x, y) {
+    if (!this._canInteractWithArena()) return false;
+
     for (const ent of this.entities) {
       if (ent.dead || ent.kind !== "SUPPLY_POD") continue;
       const tapRadius = (ent.radius || 14) + 32;
-      if (Math.hypot(ent.x - x, ent.y - y) <= tapRadius) {
-        ent.dead = true;
-        this.audio?.playUpgrade();
-        this.shockwaves.push({
-          x: ent.x,
-          y: ent.y,
-          radius: 8,
-          maxRadius: 72,
-          alpha: 0.95,
-          color: ent.color,
-        });
-        this._spawnParticles(ent.x, ent.y, ent.color, 20);
+      if (Math.hypot(ent.x - x, ent.y - y) > tapRadius) continue;
 
-        if (this.lifetimeKillsByKind) {
-          this.lifetimeKillsByKind.SUPPLY_POD =
-            (this.lifetimeKillsByKind.SUPPLY_POD || 0) + 1;
-        }
+      this._recordPickupFx(ent, 20);
 
-        if (ent.rewardType === "GEMS") {
-          if (this.meta) {
-            this.meta.gems = (this.meta.gems || 0) + ent.rewardAmount;
-            saveMeta(this.meta);
-          }
-          this._spawnFloatingText(
-            ent.x,
-            ent.y - 8,
-            `+${formatCompact(ent.rewardAmount)} GEMS!`,
-            "#e879f9"
-          );
-        } else {
-          this.credits += ent.rewardAmount;
-          this.runCreditsEarned += ent.rewardAmount;
-          this.stats.creditsEarned += ent.rewardAmount;
-          this._spawnFloatingText(
-            ent.x,
-            ent.y - 8,
-            `+${formatCompact(ent.rewardAmount)} CR!`,
-            "#34d399"
-          );
-        }
-        return true;
+      if (this.lifetimeKillsByKind) {
+        this.lifetimeKillsByKind.SUPPLY_POD =
+          (this.lifetimeKillsByKind.SUPPLY_POD || 0) + 1;
       }
+
+      if (ent.rewardType === "GEMS") {
+        if (this.meta) {
+          this.meta.gems = (this.meta.gems || 0) + ent.rewardAmount;
+          saveMeta(this.meta);
+        }
+        this._spawnFloatingText(
+          ent.x,
+          ent.y - 8,
+          `+${formatCompact(ent.rewardAmount)} GEMS!`,
+          "#e879f9"
+        );
+      } else {
+        this.credits += ent.rewardAmount;
+        this.runCreditsEarned += ent.rewardAmount;
+        this.stats.creditsEarned += ent.rewardAmount;
+        this._spawnFloatingText(
+          ent.x,
+          ent.y - 8,
+          `+${formatCompact(ent.rewardAmount)} CR!`,
+          "#34d399"
+        );
+      }
+      return true;
     }
     return false;
   }
@@ -329,7 +336,7 @@ export class SectorSimulation {
     this.spawnTimer = this.isBonusMeteorRound ? 0.25 : 0.5;
     this.turretAngle = -Math.PI / 2;
     this.barrelToggle = 1;
-    this.fireCooldown = 0;
+    this.fireCooldown = 0.15;
     this.missileCooldown = 1.1;
     this.teslaCooldown = 1.0;
     this.patriotCooldown = 0.6;
@@ -440,18 +447,11 @@ export class SectorSimulation {
   }
 
   buyUpgrade(key, silent = false) {
-    if (!(key in TACTICAL_UPGRADES)) {
+    if (!(key in TACTICAL_UPGRADES) || !(key in this.upgrades)) {
       return false;
     }
 
-    if (
-      this.gameOver ||
-      this.shipDying ||
-      this.roundComplete ||
-      this.roundExitPhase ||
-      !(key in this.upgrades) ||
-      this.isMaxed(key)
-    ) {
+    if (!this._canInteractWithArena() || this.isMaxed(key)) {
       return false;
     }
     const cost = this.getUpgradeCost(key);
@@ -480,15 +480,7 @@ export class SectorSimulation {
   }
 
   applyCommand({ aimAngle, fire, triggerEmp }, dt) {
-    if (
-      this.paused ||
-      this.gameOver ||
-      this.shipDying ||
-      this.roundComplete ||
-      this.roundExitPhase
-    ) {
-      return;
-    }
+    if (!this._canInteractWithArena()) return;
 
     if (typeof aimAngle === "number" && Number.isFinite(aimAngle)) {
       let diff = aimAngle - this.turretAngle;
@@ -502,7 +494,11 @@ export class SectorSimulation {
       }
     }
 
-    if (fire && this.fireCooldown <= 0) {
+    if (
+      fire &&
+      this.fireCooldown <= 0 &&
+      this._hasVisibleHostileTarget(HOSTILE_VIEWPORT_INSET)
+    ) {
       fireMainRailgun(this);
       this.fireCooldown = 1 / this.getFireRate();
     }
@@ -539,7 +535,6 @@ export class SectorSimulation {
     this.roundExitTimer += dt;
 
     if (this.roundExitPhase === "PAUSE") {
-      // ~1.0s beat after the last target clears
       if (this.roundExitTimer >= 1.0) {
         this.roundExitPhase = "DEPART";
         this.roundExitTimer = 0;
@@ -549,11 +544,9 @@ export class SectorSimulation {
     }
 
     if (this.roundExitPhase === "DEPART") {
-      // Phase A (first 0.45s): brisk victory spin in place
       if (this.roundExitTimer < 0.45) {
         this.shipSpinAngle += dt * 18;
       } else {
-        // Phase B: point nose cleanly along exit vector and boost off-screen
         this.shipSpinAngle = this.shipExitAngle - this.turretAngle;
         this.shipExitSpeed = Math.min(1450, this.shipExitSpeed + dt * 2200);
       }
@@ -572,7 +565,6 @@ export class SectorSimulation {
     }
 
     if (this.roundExitPhase === "AFTER_PAUSE") {
-      // ~1.0s quiet beat off-screen before opening Drydock
       if (this.roundExitTimer >= 1.0) {
         this.roundExitPhase = null;
         this._completeRound();
@@ -594,13 +586,68 @@ export class SectorSimulation {
       }
     }
 
-    // ~0.45s breakup + ~1.0s moment of silence before game-over modal
     if (this.shipDeathTimer >= 1.45 && !this.gameOver) {
       this.shipDying = false;
       this.gameOver = true;
       this.destroyTimer = 0;
       if (this.onGameOver) {
         this.onGameOver(this.getPostMortem());
+      }
+    }
+  }
+
+  _updateAutoSystems(clampedDt) {
+    // Auto-Quartermaster Quantum Tech (buys the 4 tactical Credit upgrades)
+    if (
+      (this.meta?.quantumTech?.autoUpgrader || 0) > 0 &&
+      this.meta?.autoBuyEnabled !== false
+    ) {
+      const priorityKeys = ["damage", "fireRate", "shield", "turnSpeed"];
+      for (const key of priorityKeys) {
+        if (!this.isMaxed(key) && this.credits >= this.getUpgradeCost(key)) {
+          this.buyUpgrade(key, true);
+          break;
+        }
+      }
+    }
+
+    // Autonomous Heat-Seeking Missile Pods
+    if (this.upgrades.missiles > 0) {
+      this.missileCooldown -= clampedDt;
+      if (
+        this.missileCooldown <= 0 &&
+        this._hasVisibleHostileTarget(HOSTILE_VIEWPORT_INSET)
+      ) {
+        launchSeekerSalvo(this);
+        const cooldownMult = Math.pow(
+          0.88,
+          this.meta?.quantumTech?.auxMissiles || 0
+        );
+        this.missileCooldown = Math.max(
+          0.75,
+          (3.2 - this.upgrades.missiles * 0.34) * cooldownMult
+        );
+      }
+    }
+
+    // Autonomous Interceptor Anti-Ballistic Battery
+    if ((this.upgrades.patriot || 0) > 0) {
+      this.patriotCooldown -= clampedDt;
+      if (this.patriotCooldown <= 0 && this.enemyBolts.length > 0) {
+        launchPatriotInterceptors(this);
+        this.patriotCooldown = Math.max(
+          0.32,
+          1.05 - this.upgrades.patriot * 0.14
+        );
+      }
+    }
+
+    // Autonomous Point-Defense Electric Arc Coil
+    if (this.upgrades.tesla > 0) {
+      this.teslaCooldown -= clampedDt;
+      if (this.teslaCooldown <= 0 && this.entities.length > 0) {
+        triggerTeslaArc(this, (ent, award) => killEntity(this, ent, award));
+        this.teslaCooldown = Math.max(0.55, 1.55 - this.upgrades.tesla * 0.22);
       }
     }
   }
@@ -643,66 +690,7 @@ export class SectorSimulation {
       return;
     }
 
-    // Auto-Quartermaster Quantum Tech (buys the 4 tactical Credit upgrades)
-    if (
-      (this.meta?.quantumTech?.autoUpgrader || 0) > 0 &&
-      this.meta?.autoBuyEnabled !== false
-    ) {
-      const priorityKeys = ["damage", "fireRate", "shield", "turnSpeed"];
-      for (const key of priorityKeys) {
-        if (!this.isMaxed(key) && this.credits >= this.getUpgradeCost(key)) {
-          this.buyUpgrade(key, true);
-          break;
-        }
-      }
-    }
-
-    // Autonomous Heat-Seeking Missile Pods
-    if (this.upgrades.missiles > 0) {
-      this.missileCooldown -= clampedDt;
-      const hasVisibleTargets = this.entities.some(
-        (e) =>
-          !e.dead &&
-          e.kind !== "SUPPLY_POD" &&
-          e.kind !== "SALVAGE" &&
-          e.x >= 0 &&
-          e.x <= this.width &&
-          e.y >= 0 &&
-          e.y <= this.height
-      );
-      if (this.missileCooldown <= 0 && hasVisibleTargets) {
-        launchSeekerSalvo(this);
-        const cooldownMult = Math.pow(
-          0.88,
-          this.meta?.quantumTech?.auxMissiles || 0
-        );
-        this.missileCooldown = Math.max(
-          0.75,
-          (3.2 - this.upgrades.missiles * 0.34) * cooldownMult
-        );
-      }
-    }
-
-    // Autonomous Interceptor Anti-Ballistic Battery
-    if ((this.upgrades.patriot || 0) > 0) {
-      this.patriotCooldown -= clampedDt;
-      if (this.patriotCooldown <= 0 && this.enemyBolts.length > 0) {
-        launchPatriotInterceptors(this);
-        this.patriotCooldown = Math.max(
-          0.32,
-          1.05 - this.upgrades.patriot * 0.14
-        );
-      }
-    }
-
-    // Autonomous Point-Defense Electric Arc Coil
-    if (this.upgrades.tesla > 0) {
-      this.teslaCooldown -= clampedDt;
-      if (this.teslaCooldown <= 0 && this.entities.length > 0) {
-        triggerTeslaArc(this, (ent, award) => killEntity(this, ent, award));
-        this.teslaCooldown = Math.max(0.55, 1.55 - this.upgrades.tesla * 0.22);
-      }
-    }
+    this._updateAutoSystems(clampedDt);
 
     updateWaveSpawning(this, clampedDt);
     updateOrdnanceGuidance(this, clampedDt);
@@ -716,7 +704,6 @@ export class SectorSimulation {
     this.enemyBolts = this.enemyBolts.filter((eb) => !eb.dead);
     this.entities = this.entities.filter((e) => !e.dead);
 
-    // Bonus Meteor Shower completion check (same victory spin-and-launch)
     if (this.isBonusMeteorRound) {
       if (this.bonusTimer <= 0 && !this.roundComplete && !this.gameOver) {
         this._beginRoundExitSequence();
@@ -724,7 +711,6 @@ export class SectorSimulation {
       return;
     }
 
-    // Standard Wave Clean-Field Victory Check with Mop-Up Failsafe
     const bossClearedOk = !this.isBossRound || this.bossDefeated;
     if (
       this.roundKills >= this.roundKillTarget &&
@@ -790,13 +776,7 @@ export class SectorSimulation {
   }
 
   _damageShip(amount, angle) {
-    if (
-      this.gameOver ||
-      this.shipDying ||
-      this.roundComplete ||
-      this.roundExitPhase ||
-      this.isBonusMeteorRound
-    ) {
+    if (!this._canInteractWithArena() || this.isBonusMeteorRound) {
       return;
     }
     this.shield = Math.max(0, this.shield - amount);
@@ -823,7 +803,6 @@ export class SectorSimulation {
         color: "#f43f5e",
       });
 
-      // Hull breakup shards
       const shardCount = 8;
       this.shipDebris = Array.from({ length: shardCount }, (_, i) => {
         const ang =
@@ -906,16 +885,20 @@ export class SectorSimulation {
   }
 
   getSensorSnapshot() {
-    const inset = 16;
+    const minX = HOSTILE_VIEWPORT_INSET;
+    const maxX = this.width - HOSTILE_VIEWPORT_INSET;
+    const minY = HOSTILE_VIEWPORT_INSET;
+    const maxY = this.height - HOSTILE_VIEWPORT_INSET;
+
     const visibleThreats = this.entities.filter(
       (e) =>
         !e.dead &&
         e.kind !== "SUPPLY_POD" &&
         e.kind !== "SALVAGE" &&
-        e.x >= inset &&
-        e.x <= this.width - inset &&
-        e.y >= inset &&
-        e.y <= this.height - inset
+        e.x >= minX &&
+        e.x <= maxX &&
+        e.y >= minY &&
+        e.y <= maxY
     );
 
     const inboundMap = new Map();

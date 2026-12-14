@@ -1,5 +1,27 @@
 import { getPrestigeMultipliers } from "./MetaProgression";
 
+const HOSTILE_INSET = 16;
+const SEEKER_EDGE_PAD = 12;
+
+function isHostileInBounds(sim, ent, pad) {
+  return (
+    !ent.dead &&
+    ent.kind !== "SUPPLY_POD" &&
+    ent.kind !== "SALVAGE" &&
+    ent.x >= pad &&
+    ent.x <= sim.width - pad &&
+    ent.y >= pad &&
+    ent.y <= sim.height - pad
+  );
+}
+
+function normalizeAngle(angle) {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
 function spawnSingleProjectile(
   sim,
   forwardDist,
@@ -57,16 +79,8 @@ export function launchSeekerSalvo(sim) {
   const lvl = sim.upgrades.missiles;
   if (lvl <= 0) return;
 
-  const inset = 16;
-  const visibleTargets = sim.entities.filter(
-    (e) =>
-      !e.dead &&
-      e.kind !== "SUPPLY_POD" &&
-      e.kind !== "SALVAGE" &&
-      e.x >= inset &&
-      e.x <= sim.width - inset &&
-      e.y >= inset &&
-      e.y <= sim.height - inset
+  const visibleTargets = sim.entities.filter((e) =>
+    isHostileInBounds(sim, e, HOSTILE_INSET)
   );
   if (!visibleTargets.length) return;
 
@@ -182,21 +196,11 @@ export function triggerTeslaArc(sim, onKillEntity) {
   const cx = sim.width / 2;
   const cy = sim.height / 2;
   const techRank = sim.meta?.quantumTech?.teslaChain || 0;
-  const inset = 16;
   const maxArenaRange = Math.min(sim.width, sim.height) * 0.36;
   const range = Math.min(maxArenaRange, 95 + lvl * 16 + techRank * 18);
 
   const candidates = sim.entities
-    .filter(
-      (e) =>
-        !e.dead &&
-        e.kind !== "SALVAGE" &&
-        e.kind !== "SUPPLY_POD" &&
-        e.x >= inset &&
-        e.x <= sim.width - inset &&
-        e.y >= inset &&
-        e.y <= sim.height - inset
-    )
+    .filter((e) => isHostileInBounds(sim, e, HOSTILE_INSET))
     .map((e) => ({ ent: e, dist: Math.hypot(e.x - cx, e.y - cy) }))
     .filter((item) => item.dist <= range)
     .sort((a, b) => a.dist - b.dist);
@@ -309,41 +313,35 @@ export function updateOrdnanceGuidance(sim, dt) {
       continue;
     }
 
+    // Keep seekers locked onto targets inside the safe inner margin so border-hugging
+    // targets don't cause tight orbiting loops
     let target = sim.entities.find(
-      (e) =>
-        !e.dead &&
-        e.kind !== "SUPPLY_POD" &&
-        e.kind !== "SALVAGE" &&
-        e.id === m.targetId
+      (e) => e.id === m.targetId && isHostileInBounds(sim, e, SEEKER_EDGE_PAD)
     );
     if (!target) {
       let bestDist = Infinity;
       for (const e of sim.entities) {
-        if (e.dead || e.kind === "SUPPLY_POD" || e.kind === "SALVAGE") continue;
+        if (!isHostileInBounds(sim, e, SEEKER_EDGE_PAD)) continue;
         const d = Math.hypot(e.x - m.x, e.y - m.y);
         if (d < bestDist) {
           bestDist = d;
           target = e;
         }
       }
-      if (target) m.targetId = target.id;
+      m.targetId = target ? target.id : null;
     }
 
     let currentAngle = Math.atan2(m.vy, m.vx);
-    let distToTarget = Infinity;
 
     if (target) {
-      distToTarget = Math.hypot(target.x - m.x, target.y - m.y);
+      const distToTarget = Math.hypot(target.x - m.x, target.y - m.y);
       const effectiveSpeed = m.boosting ? m.boostSpeed : m.cruiseSpeed;
       const leadTime = Math.min(0.65, distToTarget / effectiveSpeed);
       const aimX = target.x + target.vx * leadTime;
       const aimY = target.y + target.vy * leadTime;
       const desiredAngle = Math.atan2(aimY - m.y, aimX - m.x);
 
-      let angleDiff = desiredAngle - currentAngle;
-      while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-      while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-
+      const angleDiff = normalizeAngle(desiredAngle - currentAngle);
       const activeTurnRate = m.boosting ? m.turnRate * 2.15 : m.turnRate;
       const maxTurn = activeTurnRate * dt;
       currentAngle +=
@@ -419,9 +417,7 @@ export function updateOrdnanceGuidance(sim, dt) {
     const aimY = targetBolt.y + targetBolt.vy * leadTime;
     const desiredAngle = Math.atan2(aimY - pm.y, aimX - pm.x);
 
-    let angleDiff = desiredAngle - currentAngle;
-    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+    const angleDiff = normalizeAngle(desiredAngle - currentAngle);
     const maxTurn = pm.turnRate * dt;
     currentAngle +=
       Math.abs(angleDiff) <= maxTurn

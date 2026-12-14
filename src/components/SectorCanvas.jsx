@@ -105,6 +105,79 @@ export function SectorCanvas({ simRef, aiRef, aiEnabled = true }) {
   );
 }
 
+function drawPlayerShipAndShield(ctx, sim, { cx, cy, scale, isRedAlert }) {
+  const rawShieldRatio = Math.max(
+    0,
+    sim.shield / Math.max(1, sim.getMaxShield())
+  );
+  // Meteor Shower is non-lethal: render shield ring as all-or-none
+  const shieldRatio = isRedAlert
+    ? rawShieldRatio > 0
+      ? 1
+      : 0
+    : rawShieldRatio;
+  const shipRadius = 17 * scale;
+  const shipX = cx + (sim.roundExitOffsetX || 0);
+  const shipY = cy + (sim.roundExitOffsetY || 0);
+  const isDeparting = sim.roundExitPhase === "DEPART";
+
+  if (!sim.roundExitPhase && shieldRatio > 0) {
+    ctx.strokeStyle =
+      sim.hitFlash > 0.1
+        ? "#f43f5e"
+        : !isRedAlert && rawShieldRatio < 0.3
+        ? "rgba(244, 63, 94, 0.7)"
+        : isRedAlert
+        ? "rgba(252, 165, 165, 0.65)"
+        : "rgba(34, 211, 238, 0.5)";
+    ctx.lineWidth = 2 * scale;
+    ctx.beginPath();
+    ctx.arc(
+      shipX,
+      shipY,
+      shipRadius,
+      -Math.PI / 2,
+      -Math.PI / 2 + Math.PI * 2 * shieldRatio
+    );
+    ctx.stroke();
+  }
+
+  ctx.save();
+  ctx.translate(shipX, shipY);
+  ctx.rotate(sim.turretAngle + (sim.shipSpinAngle || 0));
+
+  if (isDeparting) {
+    ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
+    ctx.beginPath();
+    ctx.moveTo(-6 * scale, 0);
+    ctx.lineTo(-22 * scale, -5.5 * scale);
+    ctx.lineTo(-22 * scale, 5.5 * scale);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#0f172a";
+  ctx.strokeStyle = isRedAlert ? "#fca5a5" : "#22d3ee";
+  ctx.shadowColor = isRedAlert ? "#ef4444" : "#22d3ee";
+  ctx.shadowBlur = 8;
+  ctx.lineWidth = 1.6 * scale;
+  ctx.beginPath();
+  ctx.moveTo(12 * scale, 0);
+  ctx.lineTo(-8 * scale, -7.5 * scale);
+  ctx.lineTo(-4.5 * scale, 0);
+  ctx.lineTo(-8 * scale, 7.5 * scale);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#a5f3fc";
+  ctx.beginPath();
+  ctx.arc(2 * scale, 0, 1.8 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.shadowBlur = 0;
+}
+
 function renderArena(ctx, sim, lockedTargetId) {
   if (!sim || !sim.width || !sim.height) return;
 
@@ -537,70 +610,7 @@ function renderArena(ctx, sim, lockedTargetId) {
 
   // Player Shield Ring & Turret Ship (hidden while breaking apart or after game over)
   if (!sim.gameOver && !sim.shipDying) {
-    const shieldRatio = Math.max(
-      0,
-      sim.shield / Math.max(1, sim.getMaxShield())
-    );
-    const shipRadius = 17 * scale;
-    const shipX = cx + (sim.roundExitOffsetX || 0);
-    const shipY = cy + (sim.roundExitOffsetY || 0);
-    const isDeparting = sim.roundExitPhase === "DEPART";
-
-    if (!sim.roundExitPhase) {
-      ctx.strokeStyle =
-        sim.hitFlash > 0.1
-          ? "#f43f5e"
-          : shieldRatio < 0.3
-          ? "rgba(244, 63, 94, 0.7)"
-          : isRedAlert
-          ? "rgba(252, 165, 165, 0.65)"
-          : "rgba(34, 211, 238, 0.5)";
-      ctx.lineWidth = 2 * scale;
-      ctx.beginPath();
-      ctx.arc(
-        shipX,
-        shipY,
-        shipRadius,
-        -Math.PI / 2,
-        -Math.PI / 2 + Math.PI * 2 * shieldRatio
-      );
-      ctx.stroke();
-    }
-
-    ctx.save();
-    ctx.translate(shipX, shipY);
-    ctx.rotate(sim.turretAngle + (sim.shipSpinAngle || 0));
-
-    if (isDeparting) {
-      ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
-      ctx.beginPath();
-      ctx.moveTo(-6 * scale, 0);
-      ctx.lineTo(-22 * scale, -5.5 * scale);
-      ctx.lineTo(-22 * scale, 5.5 * scale);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    ctx.fillStyle = "#0f172a";
-    ctx.strokeStyle = isRedAlert ? "#fca5a5" : "#22d3ee";
-    ctx.shadowColor = isRedAlert ? "#ef4444" : "#22d3ee";
-    ctx.shadowBlur = 8;
-    ctx.lineWidth = 1.6 * scale;
-    ctx.beginPath();
-    ctx.moveTo(12 * scale, 0);
-    ctx.lineTo(-8 * scale, -7.5 * scale);
-    ctx.lineTo(-4.5 * scale, 0);
-    ctx.lineTo(-8 * scale, 7.5 * scale);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#a5f3fc";
-    ctx.beginPath();
-    ctx.arc(2 * scale, 0, 1.8 * scale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    ctx.shadowBlur = 0;
+    drawPlayerShipAndShield(ctx, sim, { cx, cy, scale, isRedAlert });
   }
 
   // Red Alert "METEOR SHOWER!" Warning Dialog Overlay
