@@ -7,6 +7,7 @@ import {
   QUANTUM_TECH,
   HULL_PROFILES,
   DIFFICULTY_LABELS,
+  MARKETPLACE_EXCHANGES,
 } from "./GameBalanceConfig";
 
 export {
@@ -20,6 +21,14 @@ export {
   HULL_PROFILES,
   MARKETPLACE_EXCHANGES,
 } from "./GameBalanceConfig";
+
+export function createEmptyMarketplaceCounts() {
+  return {
+    crToGems: 0,
+    gemsToCores: 0,
+    comboToCores: 0,
+  };
+}
 
 export function resetMeta() {
   localStorage.removeItem(ECONOMY_RULES.storageKey);
@@ -66,6 +75,7 @@ export function defaultMeta() {
     quantumCores: 0,
     prestigeCount: 0,
     autoBuyEnabled: true,
+    marketplaceCounts: createEmptyMarketplaceCounts(),
     permanentUpgrades: {
       chassisArmor: 0,
       startingCr: 0,
@@ -96,6 +106,10 @@ export function loadMeta() {
     return {
       ...base,
       ...parsed,
+      marketplaceCounts: {
+        ...createEmptyMarketplaceCounts(),
+        ...(parsed.marketplaceCounts || {}),
+      },
       unlockedHulls: Array.isArray(parsed.unlockedHulls)
         ? parsed.unlockedHulls
         : ["VANGUARD"],
@@ -121,6 +135,29 @@ export function loadMeta() {
   }
 }
 
+export function getMarketplaceExchangeCost(exchangeId, count = 0) {
+  const offer = MARKETPLACE_EXCHANGES[exchangeId];
+  if (!offer) {
+    return { credits: Infinity, gems: Infinity };
+  }
+
+  const purchases = Math.max(0, Number(count) || 0);
+  const mult = Math.pow(offer.costMult || 1, purchases);
+
+  const credits =
+    offer.giveCredits > 0
+      ? Math.round(
+          (offer.giveCredits + (offer.stepCredits || 0) * purchases) * mult
+        )
+      : 0;
+
+  const gems =
+    offer.giveGems > 0
+      ? Math.round((offer.giveGems + (offer.stepGems || 0) * purchases) * mult)
+      : 0;
+
+  return { credits, gems };
+}
 export function saveMeta(nextMeta) {
   try {
     localStorage.setItem(ECONOMY_RULES.storageKey, JSON.stringify(nextMeta));

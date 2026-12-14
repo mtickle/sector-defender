@@ -13,6 +13,8 @@ import {
   getQuantumTechCost,
   isQuantumTechUnlocked,
   MARKETPLACE_EXCHANGES,
+  getMarketplaceExchangeCost,
+  createEmptyMarketplaceCounts,
 } from "../engine/MetaProgression";
 
 const HOTKEY_MAP = {
@@ -114,25 +116,28 @@ export function useSectorGame() {
       const sim = simRef.current;
       if (!offer || !sim) return false;
 
-      const giveCredits = offer.giveCredits || 0;
-      const giveGems = offer.giveGems || 0;
-      const receiveGems = offer.receiveGems || 0;
-      const receiveCores = offer.receiveCores || 0;
+      const currentCount = meta.marketplaceCounts?.[exchangeId] || 0;
+      const cost = getMarketplaceExchangeCost(exchangeId, currentCount);
 
       const availableCr = sim.credits || 0;
       const availableGems = meta.gems || 0;
-      if (availableCr < giveCredits || availableGems < giveGems) {
+      if (availableCr < cost.credits || availableGems < cost.gems) {
         return false;
       }
 
-      if (giveCredits > 0) {
-        sim.credits = Math.max(0, availableCr - giveCredits);
+      if (cost.credits > 0) {
+        sim.credits = Math.max(0, availableCr - cost.credits);
       }
 
       const nextMeta = saveMeta({
         ...meta,
-        gems: availableGems - giveGems + receiveGems,
-        quantumCores: (meta.quantumCores || 0) + receiveCores,
+        gems: availableGems - cost.gems + (offer.receiveGems || 0),
+        quantumCores: (meta.quantumCores || 0) + (offer.receiveCores || 0),
+        marketplaceCounts: {
+          ...createEmptyMarketplaceCounts(),
+          ...(meta.marketplaceCounts || {}),
+          [exchangeId]: currentCount + 1,
+        },
       });
 
       setMeta(nextMeta);
@@ -302,6 +307,7 @@ export function useSectorGame() {
         quantumCores: (meta.quantumCores || 0) + earnedCores,
         prestigeCount: (meta.prestigeCount || 0) + 1,
         lifetimeKillsByKind: simRef.current.getLifetimeKillsSnapshot(),
+        marketplaceCounts: createEmptyMarketplaceCounts(),
       });
       setMeta(nextMeta);
       setRoundSummary(null);

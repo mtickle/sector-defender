@@ -10,6 +10,7 @@ import {
   getPermUpgradeCost,
   getWeaponUpgradeCost,
   getQuantumTechCost,
+  getMarketplaceExchangeCost,
   getPrestigeMultipliers,
   isQuantumTechUnlocked,
 } from "../engine/MetaProgression";
@@ -70,9 +71,11 @@ export function DrydockModal({
   });
 
   const hasAffordableExchange = Object.values(MARKETPLACE_EXCHANGES || {}).some(
-    (offer) =>
-      credits >= (offer.giveCredits || 0) &&
-      (meta.gems || 0) >= (offer.giveGems || 0)
+    (offer) => {
+      const count = meta.marketplaceCounts?.[offer.id] || 0;
+      const cost = getMarketplaceExchangeCost(offer.id, count);
+      return (credits || 0) >= cost.credits && (meta.gems || 0) >= cost.gems;
+    }
   );
 
   const renderTabContent = () => {
@@ -320,67 +323,87 @@ export function DrydockModal({
                 <span>{formatCompact(credits)} CR</span>
               </div>
               <div className="mt-1 text-slate-400">
-                Swap excess run Credits or banked Gems into persistent upgrades.
+                Exchange tiles scale gently per purchase and reset on Prestige.
               </div>
             </div>
 
             <div className="space-y-1.5">
               <div className="text-xs font-bold tracking-wider text-slate-400">
-                CURRENCY EXCHANGE
+                CURRENCY EXCHANGE TILES
               </div>
-              {Object.values(MARKETPLACE_EXCHANGES || {}).map((offer) => {
-                const canAfford =
-                  credits >= (offer.giveCredits || 0) &&
-                  (meta.gems || 0) >= (offer.giveGems || 0);
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {Object.values(MARKETPLACE_EXCHANGES).map((offer) => {
+                  const count = meta.marketplaceCounts?.[offer.id] || 0;
+                  const cost = getMarketplaceExchangeCost(offer.id, count);
+                  const canAfford =
+                    (credits || 0) >= cost.credits &&
+                    (meta.gems || 0) >= cost.gems;
 
-                const costParts = [];
-                if (offer.giveCredits > 0) {
-                  costParts.push(`${formatCompact(offer.giveCredits)} CR`);
-                }
-                if (offer.giveGems > 0) {
-                  costParts.push(`${formatCompact(offer.giveGems)} GEMS`);
-                }
+                  const rewardParts = [];
+                  if (offer.receiveGems > 0) {
+                    rewardParts.push(
+                      `+${formatCompact(offer.receiveGems)} GEMS`
+                    );
+                  }
+                  if (offer.receiveCores > 0) {
+                    const coreLabel =
+                      offer.receiveCores === 1 ? "CORE" : "CORES";
+                    rewardParts.push(
+                      `+${formatCompact(offer.receiveCores)} ${coreLabel}`
+                    );
+                  }
 
-                const gainParts = [];
-                if (offer.receiveGems > 0) {
-                  gainParts.push(`+${formatCompact(offer.receiveGems)} GEMS`);
-                }
-                if (offer.receiveCores > 0) {
-                  gainParts.push(`+${formatCompact(offer.receiveCores)} CORES`);
-                }
+                  const costParts = [];
+                  if (cost.credits > 0) {
+                    costParts.push(`${formatCompact(cost.credits)} CR`);
+                  }
+                  if (cost.gems > 0) {
+                    costParts.push(`${formatCompact(cost.gems)} GEMS`);
+                  }
 
-                return (
-                  <div
-                    key={offer.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300 sm:text-xs">
-                        <span className="truncate">{offer.title}</span>
-                        <span className="shrink-0 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-cyan-300">
-                          {gainParts.join(" + ")}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-400">
-                        {offer.desc}
-                      </div>
-                    </div>
-
+                  return (
                     <button
+                      key={offer.id}
                       type="button"
                       disabled={!canAfford}
                       onClick={() => onExchangeCurrency?.(offer.id)}
-                      className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-right text-xs font-bold leading-tight transition ${
+                      className={`flex aspect-square flex-col justify-between overflow-hidden rounded-xl border text-center transition ${
                         canAfford
-                          ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-[0.98]"
-                          : "cursor-not-allowed bg-slate-800 text-slate-500"
+                          ? "border-emerald-400/50 bg-slate-950/90 hover:border-emerald-300 active:scale-[0.98]"
+                          : "border-slate-800 bg-slate-950/60 opacity-75"
                       }`}
                     >
-                      {costParts.join(" + ")}
+                      <div className="flex flex-1 flex-col items-center justify-center px-2 py-2.5">
+                        <div className="text-[10px] font-bold tracking-wider text-slate-400">
+                          {offer.title}
+                        </div>
+                        <div
+                          className={`mt-1.5 text-sm font-black leading-tight ${
+                            offer.receiveCores > 0
+                              ? "text-amber-300"
+                              : "text-fuchsia-300"
+                          }`}
+                        >
+                          {rewardParts.join(" + ")}
+                        </div>
+                        <div className="mt-1.5 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+                          BUY #{count} • RESET
+                        </div>
+                      </div>
+
+                      <div
+                        className={`w-full border-t px-2 py-2 text-[11px] font-extrabold tracking-wide ${
+                          canAfford
+                            ? "border-emerald-400/40 bg-emerald-400 text-slate-950"
+                            : "border-slate-800 bg-slate-900 text-slate-400"
+                        }`}
+                      >
+                        {costParts.join(" + ")}
+                      </div>
                     </button>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </>
         );
