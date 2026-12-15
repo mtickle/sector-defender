@@ -15,6 +15,7 @@ import {
   isQuantumTechUnlocked,
 } from "../engine/MetaProgression";
 import { formatCompact } from "../utils/formatters";
+import { DrydockTile } from "./DrydockTile";
 
 export function DrydockModal({
   roundSummary,
@@ -83,58 +84,40 @@ export function DrydockModal({
       case "WEAPONS":
         return (
           <>
-            <div className="text-sm font-bold tracking-wider text-amber-300/90">
-              HEAVY WEAPONS DRYDOCK FITTING
+            <div className="text-xs font-bold tracking-wider text-amber-300/90 sm:text-sm">
+              HEAVY WEAPONS DRYDOCK TILES
             </div>
-            {Object.values(WEAPON_ARMORY).map((spec) => {
-              const rank = meta.weaponLevels?.[spec.id] || 0;
-              const maxed = rank >= spec.maxRank;
-              const cost = getWeaponUpgradeCost(spec.id, rank);
-              const canAfford =
-                !maxed && meta.gems >= cost.gems && coresBank >= cost.cores;
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {Object.values(WEAPON_ARMORY).map((spec) => {
+                const rank = meta.weaponLevels?.[spec.id] || 0;
+                const maxed = rank >= spec.maxRank;
+                const cost = getWeaponUpgradeCost(spec.id, rank);
+                const canAfford =
+                  !maxed && meta.gems >= cost.gems && coresBank >= cost.cores;
 
-              return (
-                <div
-                  key={spec.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 sm:text-sm">
-                      <span className="truncate">{spec.name}</span>
-                      <span className="rounded bg-slate-800 px-1.5 py-0.5 text-sm text-amber-300">
-                        {maxed ? "MAX" : `LV ${rank}/${spec.maxRank}`}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-400">
-                      {spec.desc}
-                    </div>
-                  </div>
+                const costLines = maxed
+                  ? ["INSTALLED"]
+                  : [
+                      `${formatCompact(cost.gems)} GEMS`,
+                      ...(cost.cores > 0
+                        ? [`+ ${formatCompact(cost.cores)} CORES`]
+                        : []),
+                    ];
 
-                  <button
+                return (
+                  <DrydockTile
+                    key={spec.id}
+                    tone="amber"
                     disabled={maxed || !canAfford}
+                    badge={maxed ? "MAX" : `LV ${rank}/${spec.maxRank}`}
+                    title={spec.name}
+                    desc={spec.desc}
+                    costLines={costLines}
                     onClick={() => onBuyWeaponUpgrade?.(spec.id)}
-                    className={`shrink-0 rounded-lg px-2.5 py-1.5 text-right text-xs font-bold leading-tight transition ${
-                      maxed
-                        ? "bg-cyan-950 text-cyan-300"
-                        : canAfford
-                        ? "bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-[0.98]"
-                        : "bg-slate-800 text-slate-500"
-                    }`}
-                  >
-                    {maxed ? (
-                      "INSTALLED"
-                    ) : (
-                      <>
-                        <div>{formatCompact(cost.gems)} GEMS</div>
-                        {cost.cores > 0 && (
-                          <div>+ {formatCompact(cost.cores)} CORES</div>
-                        )}
-                      </>
-                    )}
-                  </button>
-                </div>
-              );
-            })}
+                  />
+                );
+              })}
+            </div>
           </>
         );
 
@@ -142,7 +125,7 @@ export function DrydockModal({
         return (
           <>
             {/* Ship Chassis Level Up */}
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-950/80 p-3">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-950/80 p-2.5">
               <div>
                 <div className="text-xs font-bold text-fuchsia-300 sm:text-sm">
                   SHIP CHASSIS • LV {meta.shipLevel}
@@ -152,6 +135,7 @@ export function DrydockModal({
                 </div>
               </div>
               <button
+                type="button"
                 disabled={!canUpgradeShip}
                 onClick={onUpgradeShip}
                 className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition ${
@@ -169,40 +153,26 @@ export function DrydockModal({
               <div className="text-xs font-bold tracking-wider text-slate-400">
                 PERMANENT SYSTEMS
               </div>
-              {Object.values(PERM_UPGRADES).map((spec) => {
-                const rank = meta.permanentUpgrades?.[spec.id] || 0;
-                const cost = getPermUpgradeCost(spec.id, rank);
-                const canAfford = meta.gems >= cost;
-                return (
-                  <div
-                    key={spec.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200 sm:text-sm">
-                        <span className="truncate">{spec.name}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-cyan-300">
-                          RK {rank}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-400">
-                        {spec.desc}
-                      </div>
-                    </div>
-                    <button
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {Object.values(PERM_UPGRADES).map((spec) => {
+                  const rank = meta.permanentUpgrades?.[spec.id] || 0;
+                  const cost = getPermUpgradeCost(spec.id, rank);
+                  const canAfford = meta.gems >= cost;
+
+                  return (
+                    <DrydockTile
+                      key={spec.id}
+                      tone="emerald"
                       disabled={!canAfford}
+                      badge={`RK ${rank}`}
+                      title={spec.name}
+                      desc={spec.desc}
+                      costLines={[`${formatCompact(cost)} GEMS`]}
                       onClick={() => onBuyPerm(spec.id)}
-                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                        canAfford
-                          ? "bg-emerald-400 text-slate-950 hover:bg-emerald-300 active:scale-[0.98]"
-                          : "bg-slate-800 text-slate-500"
-                      }`}
-                    >
-                      {formatCompact(cost)} GEMS
-                    </button>
-                  </div>
-                );
-              })}
+                    />
+                  );
+                })}
+              </div>
             </div>
 
             {/* Hull Selector */}
@@ -210,26 +180,20 @@ export function DrydockModal({
               <div className="text-xs font-bold tracking-wider text-slate-400">
                 HULL CONFIGURATION
               </div>
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {Object.values(HULL_PROFILES).map((hull) => {
                   const selected = meta.selectedHull === hull.id;
+
                   return (
-                    <button
+                    <DrydockTile
                       key={hull.id}
+                      tone="cyan"
+                      active={selected}
+                      title={hull.name}
+                      desc={hull.desc}
+                      costLines={[selected ? "ACTIVE HULL" : "SELECT HULL"]}
                       onClick={() => onSelectHull(hull.id)}
-                      className={`rounded-xl border p-2.5 text-left transition ${
-                        selected
-                          ? "border-cyan-400 bg-cyan-950/50"
-                          : "border-slate-800 bg-slate-950/70 hover:border-slate-600"
-                      }`}
-                    >
-                      <div className="text-xs font-bold text-cyan-200">
-                        {hull.name}
-                      </div>
-                      <div className="mt-1 text-xs leading-snug text-slate-400">
-                        {hull.desc}
-                      </div>
-                    </button>
+                    />
                   );
                 })}
               </div>
@@ -241,12 +205,12 @@ export function DrydockModal({
         return (
           <>
             {/* Passive Core Multiplier Banner */}
-            <div className="rounded-xl border border-amber-500/35 bg-amber-950/30 p-3">
+            <div className="rounded-xl border border-amber-500/35 bg-amber-950/30 p-2.5">
               <div className="flex items-center justify-between text-xs font-bold text-amber-300 sm:text-sm">
                 <span>BANKED QUANTUM CORES</span>
                 <span>{formatCompact(coresBank)} CORES</span>
               </div>
-              <div className="mt-1 text-xs text-amber-200/80">
+              <div className="mt-0.5 text-xs text-amber-200/80">
                 Active Passive Bonus: +
                 {formatCompact(Math.round((damageMult - 1) * 100))}% DMG • +
                 {formatCompact(Math.round((creditMult - 1) * 100))}% CR
@@ -256,60 +220,43 @@ export function DrydockModal({
             {/* Spendable Quantum Tech Upgrades */}
             <div className="space-y-1.5">
               <div className="text-xs font-bold tracking-wider text-slate-400">
-                ORDNANCE &amp; AUTOMATION LAB
+                ORDNANCE &amp; AUTOMATION TILES
               </div>
-              {Object.values(QUANTUM_TECH).map((spec) => {
-                const rank = meta.quantumTech?.[spec.id] || 0;
-                const maxed = rank >= spec.maxRank;
-                const unlocked = isQuantumTechUnlocked(
-                  spec.id,
-                  meta,
-                  currentHull
-                );
-                const prereq = QUANTUM_TECH_PREREQS[spec.id];
-                const cost = getQuantumTechCost(spec.id, rank);
-                const canAfford = !maxed && unlocked && coresBank >= cost;
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {Object.values(QUANTUM_TECH).map((spec) => {
+                  const rank = meta.quantumTech?.[spec.id] || 0;
+                  const maxed = rank >= spec.maxRank;
+                  const unlocked = isQuantumTechUnlocked(
+                    spec.id,
+                    meta,
+                    currentHull
+                  );
+                  const prereq = QUANTUM_TECH_PREREQS[spec.id];
+                  const cost = getQuantumTechCost(spec.id, rank);
+                  const canAfford = !maxed && unlocked && coresBank >= cost;
 
-                return (
-                  <div
-                    key={spec.id}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/75 px-3 py-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200 sm:text-sm">
-                        <span className="truncate">{spec.name}</span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-amber-300">
-                          {maxed ? "MAX" : `RK ${rank}/${spec.maxRank}`}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-xs text-slate-400">
-                        {unlocked || !prereq
-                          ? spec.desc
-                          : `REQ: ${prereq.label} INSTALLED`}
-                      </div>
-                    </div>
-                    <button
+                  const costLines = maxed
+                    ? ["INSTALLED"]
+                    : !unlocked
+                    ? ["LOCKED"]
+                    : [`${formatCompact(cost)} CORES`];
+
+                  return (
+                    <DrydockTile
+                      key={spec.id}
+                      tone="amber"
                       disabled={maxed || !canAfford}
+                      badge={maxed ? "MAX" : `RK ${rank}/${spec.maxRank}`}
+                      title={spec.name}
+                      desc={
+                        unlocked || !prereq ? spec.desc : `REQ: ${prereq.label}`
+                      }
+                      costLines={costLines}
                       onClick={() => onBuyQuantumTech?.(spec.id)}
-                      className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
-                        maxed
-                          ? "bg-cyan-950 text-cyan-300"
-                          : !unlocked
-                          ? "bg-slate-900 text-slate-500"
-                          : canAfford
-                          ? "bg-amber-400 text-slate-950 hover:bg-amber-300 active:scale-[0.98]"
-                          : "bg-slate-800 text-slate-500"
-                      }`}
-                    >
-                      {maxed
-                        ? "INSTALLED"
-                        : !unlocked
-                        ? "LOCKED"
-                        : `${formatCompact(cost)} CORES`}
-                    </button>
-                  </div>
-                );
-              })}
+                    />
+                  );
+                })}
+              </div>
             </div>
           </>
         );
@@ -317,12 +264,12 @@ export function DrydockModal({
       case "MARKET":
         return (
           <>
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3 font-mono text-xs">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-2.5 font-mono text-xs">
               <div className="flex items-center justify-between font-bold text-emerald-300 sm:text-sm">
                 <span>AVAILABLE RUN CREDITS</span>
                 <span>{formatCompact(credits)} CR</span>
               </div>
-              <div className="mt-1 text-slate-400">
+              <div className="mt-0.5 text-slate-400">
                 Exchange tiles scale gently per purchase and reset on Prestige.
               </div>
             </div>
@@ -331,7 +278,7 @@ export function DrydockModal({
               <div className="text-xs font-bold tracking-wider text-slate-400">
                 CURRENCY EXCHANGE TILES
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {Object.values(MARKETPLACE_EXCHANGES).map((offer) => {
                   const count = meta.marketplaceCounts?.[offer.id] || 0;
                   const cost = getMarketplaceExchangeCost(offer.id, count);
@@ -362,45 +309,16 @@ export function DrydockModal({
                   }
 
                   return (
-                    <button
+                    <DrydockTile
                       key={offer.id}
-                      type="button"
+                      tone={offer.receiveCores > 0 ? "fuchsia" : "emerald"}
                       disabled={!canAfford}
+                      badge={`BUY #${count} • RST`}
+                      title={rewardParts.join(" + ")}
+                      desc={offer.title}
+                      costLines={[costParts.join(" + ")]}
                       onClick={() => onExchangeCurrency?.(offer.id)}
-                      className={`flex aspect-square flex-col justify-between overflow-hidden rounded-xl border text-center transition ${
-                        canAfford
-                          ? "border-emerald-400/50 bg-slate-950/90 hover:border-emerald-300 active:scale-[0.98]"
-                          : "border-slate-800 bg-slate-950/60 opacity-75"
-                      }`}
-                    >
-                      <div className="flex flex-1 flex-col items-center justify-center px-2 py-2.5">
-                        <div className="text-[10px] font-bold tracking-wider text-slate-400">
-                          {offer.title}
-                        </div>
-                        <div
-                          className={`mt-1.5 text-sm font-black leading-tight ${
-                            offer.receiveCores > 0
-                              ? "text-amber-300"
-                              : "text-fuchsia-300"
-                          }`}
-                        >
-                          {rewardParts.join(" + ")}
-                        </div>
-                        <div className="mt-1.5 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
-                          BUY #{count} • RESET
-                        </div>
-                      </div>
-
-                      <div
-                        className={`w-full border-t px-2 py-2 text-[11px] font-extrabold tracking-wide ${
-                          canAfford
-                            ? "border-emerald-400/40 bg-emerald-400 text-slate-950"
-                            : "border-slate-800 bg-slate-900 text-slate-400"
-                        }`}
-                      >
-                        {costParts.join(" + ")}
-                      </div>
-                    </button>
+                    />
                   );
                 })}
               </div>
@@ -466,7 +384,7 @@ export function DrydockModal({
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-xs font-bold sm:grid-cols-4 sm:text-sm">
           <button
             onClick={() => setTab("WEAPONS")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
               tab === "WEAPONS"
                 ? "bg-amber-500/25 text-amber-200 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
@@ -483,7 +401,7 @@ export function DrydockModal({
 
           <button
             onClick={() => setTab("GEMS")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
               tab === "GEMS"
                 ? "bg-fuchsia-500/25 text-fuchsia-300 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
@@ -500,7 +418,7 @@ export function DrydockModal({
 
           <button
             onClick={() => setTab("CORES")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
               tab === "CORES"
                 ? "bg-cyan-500/25 text-cyan-300 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
@@ -517,7 +435,7 @@ export function DrydockModal({
 
           <button
             onClick={() => setTab("MARKET")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-2 tracking-wider transition ${
+            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
               tab === "MARKET"
                 ? "bg-emerald-500/25 text-emerald-300 shadow-inner"
                 : "text-slate-400 hover:text-slate-200"
