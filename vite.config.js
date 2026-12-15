@@ -5,7 +5,7 @@ import { fileURLToPath, URL } from "node:url";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
-  base: "/sector-defender/",
+  base: "./",
   server: { host: true },
   plugins: [
     react(),
