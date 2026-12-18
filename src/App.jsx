@@ -28,13 +28,40 @@ function SectorDefenderShell() {
     actions.setPaused(nextOpen);
   };
 
+  const HUD_MODES = ["std", "vivid", "max"];
+  const HUD_STORAGE_KEY = "sector_defender_hud_intensity_v1";
+  const [hudIntensity, setHudIntensity] = useState(() => {
+    try {
+      const saved = localStorage.getItem(HUD_STORAGE_KEY);
+      return HUD_MODES.includes(saved) ? saved : "vivid";
+    } catch {
+      return "vivid";
+    }
+  });
+
+  const cycleHudIntensity = () => {
+    setHudIntensity((prev) => {
+      const next = HUD_MODES[(HUD_MODES.indexOf(prev) + 1) % HUD_MODES.length];
+      try {
+        localStorage.setItem(HUD_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage quota / privacy errors
+      }
+      return next;
+    });
+  };
+
   return (
-    <div className="relative flex h-dvh w-screen flex-col justify-between overflow-hidden bg-slate-950 text-slate-100 select-none">
+    <div
+      data-hud-intensity={hudIntensity}
+      className="hud-vivid relative flex h-dvh w-screen flex-col justify-between overflow-hidden bg-slate-950 text-slate-100 select-none"
+    >
       <TopTelemetryHud
         hud={hud}
         meta={meta}
         muted={muted}
-        onChangeDifficulty={actions.setDifficulty}
+        hudIntensity={hudIntensity}
+        onCycleHudIntensity={cycleHudIntensity}
         onToggleMute={actions.toggleMute}
         onNewGame={actions.newGame}
         onOpenHelp={() => handleToggleHelp(true)}

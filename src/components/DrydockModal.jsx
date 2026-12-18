@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef } from "react";
 import {
   HULL_PROFILES,
   PERM_UPGRADES,
@@ -34,7 +34,11 @@ export function DrydockModal({
   onNewGame,
   onClose,
 }) {
-  const [tab, setTab] = useState("WEAPONS");
+  const weaponsRef = useRef(null);
+  const chassisRef = useRef(null);
+  const coresRef = useRef(null);
+  const marketRef = useRef(null);
+
   const currentHull = HULL_PROFILES[meta.selectedHull || "VANGUARD"];
 
   // Distinguish entering after a loss ("postMortem") vs. after clearing a round ("victory")
@@ -49,7 +53,7 @@ export function DrydockModal({
   const canPrestige = pendingCores >= 5;
   const { damageMult, creditMult } = getPrestigeMultipliers(coresBank);
 
-  // Affordability dots for each tab so the player can spot upgrades at a glance
+  // Affordability dots for each quick-jump link
   const hasAffordableWeapon = Object.values(WEAPON_ARMORY).some((spec) => {
     const rank = meta.weaponLevels?.[spec.id] || 0;
     if (rank >= spec.maxRank) return false;
@@ -79,256 +83,46 @@ export function DrydockModal({
     }
   );
 
-  const renderTabContent = () => {
-    switch (tab) {
-      case "WEAPONS":
-        return (
-          <>
-            <div className="text-xs font-bold tracking-wider text-amber-300/90 sm:text-sm">
-              HEAVY WEAPONS DRYDOCK TILES
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {Object.values(WEAPON_ARMORY).map((spec) => {
-                const rank = meta.weaponLevels?.[spec.id] || 0;
-                const maxed = rank >= spec.maxRank;
-                const cost = getWeaponUpgradeCost(spec.id, rank);
-                const canAfford =
-                  !maxed && meta.gems >= cost.gems && coresBank >= cost.cores;
+  const jumpLinks = [
+    {
+      id: "WEAPONS",
+      label: "ARMORY",
+      ref: weaponsRef,
+      available: hasAffordableWeapon,
+      dotClass: "bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]",
+      hoverClass: "hover:text-amber-200",
+    },
+    {
+      id: "GEMS",
+      label: "CHASSIS",
+      ref: chassisRef,
+      available: hasAffordableChassis,
+      dotClass: "bg-fuchsia-400 shadow-[0_0_6px_rgba(232,121,249,0.9)]",
+      hoverClass: "hover:text-fuchsia-300",
+    },
+    {
+      id: "CORES",
+      label: "CORE LAB",
+      ref: coresRef,
+      available: hasAffordableCoreTech,
+      dotClass: "bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.9)]",
+      hoverClass: "hover:text-cyan-300",
+    },
+    {
+      id: "MARKET",
+      label: "MARKET",
+      ref: marketRef,
+      available: hasAffordableExchange,
+      dotClass: "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]",
+      hoverClass: "hover:text-emerald-300",
+    },
+  ];
 
-                const costLines = maxed
-                  ? ["INSTALLED"]
-                  : [
-                      `${formatCompact(cost.gems)} GEMS`,
-                      ...(cost.cores > 0
-                        ? [`+ ${formatCompact(cost.cores)} CORES`]
-                        : []),
-                    ];
-
-                return (
-                  <DrydockTile
-                    key={spec.id}
-                    tone="amber"
-                    disabled={maxed || !canAfford}
-                    badge={maxed ? "MAX" : `LV ${rank}/${spec.maxRank}`}
-                    title={spec.name}
-                    desc={spec.desc}
-                    costLines={costLines}
-                    onClick={() => onBuyWeaponUpgrade?.(spec.id)}
-                  />
-                );
-              })}
-            </div>
-          </>
-        );
-
-      case "GEMS":
-        return (
-          <>
-            {/* Ship Chassis Level Up */}
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-950/80 p-2.5">
-              <div>
-                <div className="text-xs font-bold text-fuchsia-300 sm:text-sm">
-                  SHIP CHASSIS • LV {meta.shipLevel}
-                </div>
-                <div className="mt-0.5 text-xs text-slate-400">
-                  +20 Shield, +35 Start CR, +2 Upgrade Caps
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={!canUpgradeShip}
-                onClick={onUpgradeShip}
-                className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition ${
-                  canUpgradeShip
-                    ? "bg-fuchsia-500 text-slate-950 hover:bg-fuchsia-400 active:scale-[0.98]"
-                    : "bg-slate-800 text-slate-500"
-                }`}
-              >
-                {formatCompact(shipCost)} GEMS
-              </button>
-            </div>
-
-            {/* Permanent Gem Upgrades */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold tracking-wider text-slate-400">
-                PERMANENT SYSTEMS
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {Object.values(PERM_UPGRADES).map((spec) => {
-                  const rank = meta.permanentUpgrades?.[spec.id] || 0;
-                  const cost = getPermUpgradeCost(spec.id, rank);
-                  const canAfford = meta.gems >= cost;
-
-                  return (
-                    <DrydockTile
-                      key={spec.id}
-                      tone="emerald"
-                      disabled={!canAfford}
-                      badge={`RK ${rank}`}
-                      title={spec.name}
-                      desc={spec.desc}
-                      costLines={[`${formatCompact(cost)} GEMS`]}
-                      onClick={() => onBuyPerm(spec.id)}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Hull Selector */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold tracking-wider text-slate-400">
-                HULL CONFIGURATION
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {Object.values(HULL_PROFILES).map((hull) => {
-                  const selected = meta.selectedHull === hull.id;
-
-                  return (
-                    <DrydockTile
-                      key={hull.id}
-                      tone="cyan"
-                      active={selected}
-                      title={hull.name}
-                      desc={hull.desc}
-                      costLines={[selected ? "ACTIVE HULL" : "SELECT HULL"]}
-                      onClick={() => onSelectHull(hull.id)}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          </>
-        );
-
-      case "CORES":
-        return (
-          <>
-            {/* Passive Core Multiplier Banner */}
-            <div className="rounded-xl border border-amber-500/35 bg-amber-950/30 p-2.5">
-              <div className="flex items-center justify-between text-xs font-bold text-amber-300 sm:text-sm">
-                <span>BANKED QUANTUM CORES</span>
-                <span>{formatCompact(coresBank)} CORES</span>
-              </div>
-              <div className="mt-0.5 text-xs text-amber-200/80">
-                Active Passive Bonus: +
-                {formatCompact(Math.round((damageMult - 1) * 100))}% DMG • +
-                {formatCompact(Math.round((creditMult - 1) * 100))}% CR
-              </div>
-            </div>
-
-            {/* Spendable Quantum Tech Upgrades */}
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold tracking-wider text-slate-400">
-                ORDNANCE &amp; AUTOMATION TILES
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {Object.values(QUANTUM_TECH).map((spec) => {
-                  const rank = meta.quantumTech?.[spec.id] || 0;
-                  const maxed = rank >= spec.maxRank;
-                  const unlocked = isQuantumTechUnlocked(
-                    spec.id,
-                    meta,
-                    currentHull
-                  );
-                  const prereq = QUANTUM_TECH_PREREQS[spec.id];
-                  const cost = getQuantumTechCost(spec.id, rank);
-                  const canAfford = !maxed && unlocked && coresBank >= cost;
-
-                  const costLines = maxed
-                    ? ["INSTALLED"]
-                    : !unlocked
-                    ? ["LOCKED"]
-                    : [`${formatCompact(cost)} CORES`];
-
-                  return (
-                    <DrydockTile
-                      key={spec.id}
-                      tone="amber"
-                      disabled={maxed || !canAfford}
-                      badge={maxed ? "MAX" : `RK ${rank}/${spec.maxRank}`}
-                      title={spec.name}
-                      desc={
-                        unlocked || !prereq ? spec.desc : `REQ: ${prereq.label}`
-                      }
-                      costLines={costLines}
-                      onClick={() => onBuyQuantumTech?.(spec.id)}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          </>
-        );
-
-      case "MARKET":
-        return (
-          <>
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-2.5 font-mono text-xs">
-              <div className="flex items-center justify-between font-bold text-emerald-300 sm:text-sm">
-                <span>AVAILABLE RUN CREDITS</span>
-                <span>{formatCompact(credits)} CR</span>
-              </div>
-              <div className="mt-0.5 text-slate-400">
-                Exchange tiles scale gently per purchase and reset on Prestige.
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold tracking-wider text-slate-400">
-                CURRENCY EXCHANGE TILES
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {Object.values(MARKETPLACE_EXCHANGES).map((offer) => {
-                  const count = meta.marketplaceCounts?.[offer.id] || 0;
-                  const cost = getMarketplaceExchangeCost(offer.id, count);
-                  const canAfford =
-                    (credits || 0) >= cost.credits &&
-                    (meta.gems || 0) >= cost.gems;
-
-                  const rewardParts = [];
-                  if (offer.receiveGems > 0) {
-                    rewardParts.push(
-                      `+${formatCompact(offer.receiveGems)} GEMS`
-                    );
-                  }
-                  if (offer.receiveCores > 0) {
-                    const coreLabel =
-                      offer.receiveCores === 1 ? "CORE" : "CORES";
-                    rewardParts.push(
-                      `+${formatCompact(offer.receiveCores)} ${coreLabel}`
-                    );
-                  }
-
-                  const costParts = [];
-                  if (cost.credits > 0) {
-                    costParts.push(`${formatCompact(cost.credits)} CR`);
-                  }
-                  if (cost.gems > 0) {
-                    costParts.push(`${formatCompact(cost.gems)} GEMS`);
-                  }
-
-                  return (
-                    <DrydockTile
-                      key={offer.id}
-                      tone={offer.receiveCores > 0 ? "fuchsia" : "emerald"}
-                      disabled={!canAfford}
-                      badge={`BUY #${count} • RST`}
-                      title={rewardParts.join(" + ")}
-                      desc={offer.title}
-                      costLines={[costParts.join(" + ")]}
-                      onClick={() => onExchangeCurrency?.(offer.id)}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          </>
-        );
-
-      default:
-        return null;
-    }
+  const scrollToSection = (sectionRef) => {
+    sectionRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
   return (
@@ -380,80 +174,263 @@ export function DrydockModal({
           </div>
         </div>
 
-        {/* 4-Tab Switcher (Armory / Chassis / Core Lab / Market) */}
-        <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-950/90 p-1 font-mono text-xs font-bold sm:grid-cols-4 sm:text-sm">
-          <button
-            onClick={() => setTab("WEAPONS")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
-              tab === "WEAPONS"
-                ? "bg-amber-500/25 text-amber-200 shadow-inner"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <span>ARMORY</span>
-            {hasAffordableWeapon && (
-              <span
-                aria-label="Upgrades available"
-                className="h-2 w-2 shrink-0 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]"
-              />
-            )}
-          </button>
+        {/* Compact Quick-Jump Anchor Bar with Purchase-Available Indicators */}
+        <nav
+          aria-label="Drydock sections"
+          className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-y border-slate-800/90 py-1.5 font-mono text-[11px] font-bold tracking-wider text-slate-400 sm:text-xs"
+        >
+          {jumpLinks.map((item, idx) => (
+            <div key={item.id} className="flex items-center gap-2">
+              {idx > 0 && <span className="text-slate-700">•</span>}
+              <button
+                type="button"
+                onClick={() => scrollToSection(item.ref)}
+                className={`inline-flex items-center gap-1.5 py-0.5 transition ${item.hoverClass}`}
+              >
+                <span>{item.label}</span>
+                {item.available && (
+                  <span
+                    aria-label={`${item.label} upgrades available`}
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${item.dotClass}`}
+                  />
+                )}
+              </button>
+            </div>
+          ))}
+        </nav>
 
-          <button
-            onClick={() => setTab("GEMS")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
-              tab === "GEMS"
-                ? "bg-fuchsia-500/25 text-fuchsia-300 shadow-inner"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <span>CHASSIS ({formatCompact(meta.gems)})</span>
-            {hasAffordableChassis && (
-              <span
-                aria-label="Upgrades available"
-                className="h-2 w-2 shrink-0 rounded-full bg-fuchsia-400 shadow-[0_0_6px_rgba(232,121,249,0.9)]"
-              />
-            )}
-          </button>
+        {/* Single Scrollable Drydock Feed */}
+        <div className="mt-3 flex-1 space-y-5 overflow-y-auto pr-0.5 font-mono">
+          {/* SECTION 1: ARMORY */}
+          <section ref={weaponsRef} className="scroll-mt-1 space-y-2">
+            <div className="text-xs font-bold tracking-wider text-amber-300/90">
+              ARMORY • HEAVY WEAPONS
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {Object.values(WEAPON_ARMORY).map((spec) => {
+                const rank = meta.weaponLevels?.[spec.id] || 0;
+                const maxed = rank >= spec.maxRank;
+                const cost = getWeaponUpgradeCost(spec.id, rank);
+                const canAfford =
+                  !maxed && meta.gems >= cost.gems && coresBank >= cost.cores;
 
-          <button
-            onClick={() => setTab("CORES")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
-              tab === "CORES"
-                ? "bg-cyan-500/25 text-cyan-300 shadow-inner"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <span>CORE LAB ({formatCompact(coresBank)})</span>
-            {hasAffordableCoreTech && (
-              <span
-                aria-label="Upgrades available"
-                className="h-2 w-2 shrink-0 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(34,211,238,0.9)]"
-              />
-            )}
-          </button>
+                const costLines = maxed
+                  ? ["INSTALLED"]
+                  : [
+                      `${formatCompact(cost.gems)} GEMS`,
+                      ...(cost.cores > 0
+                        ? [`+ ${formatCompact(cost.cores)} CORES`]
+                        : []),
+                    ];
 
-          <button
-            onClick={() => setTab("MARKET")}
-            className={`relative flex items-center justify-center gap-1.5 rounded-lg py-1.5 tracking-wider transition ${
-              tab === "MARKET"
-                ? "bg-emerald-500/25 text-emerald-300 shadow-inner"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <span>MARKET</span>
-            {hasAffordableExchange && (
-              <span
-                aria-label="Exchanges available"
-                className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]"
-              />
-            )}
-          </button>
-        </div>
+                return (
+                  <DrydockTile
+                    key={spec.id}
+                    tone="amber"
+                    disabled={maxed || !canAfford}
+                    badge={maxed ? "MAX" : `LV ${rank}/${spec.maxRank}`}
+                    title={spec.name}
+                    desc={spec.desc}
+                    costLines={costLines}
+                    onClick={() => onBuyWeaponUpgrade?.(spec.id)}
+                  />
+                );
+              })}
+            </div>
+          </section>
 
-        {/* Scrollable Tab Body */}
-        <div className="mt-3 flex-1 space-y-2.5 overflow-y-auto pr-0.5 font-mono">
-          {renderTabContent()}
+          {/* SECTION 2: CHASSIS & HULLS */}
+          <section
+            ref={chassisRef}
+            className="scroll-mt-1 space-y-2.5 border-t border-slate-800/80 pt-4"
+          >
+            <div className="text-xs font-bold tracking-wider text-fuchsia-300/90">
+              CHASSIS &amp; PERMANENT SYSTEMS
+            </div>
+
+            {/* Ship Chassis Level Up */}
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-950/80 p-2.5">
+              <div>
+                <div className="text-xs font-bold text-fuchsia-300 sm:text-sm">
+                  SHIP CHASSIS • LV {meta.shipLevel}
+                </div>
+                <div className="mt-0.5 text-xs text-slate-400">
+                  +20 Shield, +35 Start CR, +2 Upgrade Caps
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={!canUpgradeShip}
+                onClick={onUpgradeShip}
+                className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition ${
+                  canUpgradeShip
+                    ? "bg-fuchsia-500 text-slate-950 hover:bg-fuchsia-400 active:scale-[0.98]"
+                    : "bg-slate-800 text-slate-500"
+                }`}
+              >
+                {formatCompact(shipCost)} GEMS
+              </button>
+            </div>
+
+            {/* Permanent Gem Upgrades */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {Object.values(PERM_UPGRADES).map((spec) => {
+                const rank = meta.permanentUpgrades?.[spec.id] || 0;
+                const cost = getPermUpgradeCost(spec.id, rank);
+                const canAfford = meta.gems >= cost;
+
+                return (
+                  <DrydockTile
+                    key={spec.id}
+                    tone="emerald"
+                    disabled={!canAfford}
+                    badge={`RK ${rank}`}
+                    title={spec.name}
+                    desc={spec.desc}
+                    costLines={[`${formatCompact(cost)} GEMS`]}
+                    onClick={() => onBuyPerm(spec.id)}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Hull Selector */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold tracking-wider text-slate-400">
+                HULL CONFIGURATION
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {Object.values(HULL_PROFILES).map((hull) => {
+                  const selected = meta.selectedHull === hull.id;
+
+                  return (
+                    <DrydockTile
+                      key={hull.id}
+                      tone="cyan"
+                      active={selected}
+                      title={hull.name}
+                      desc={hull.desc}
+                      costLines={[selected ? "ACTIVE HULL" : "SELECT HULL"]}
+                      onClick={() => onSelectHull(hull.id)}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* SECTION 3: CORE LAB */}
+          <section
+            ref={coresRef}
+            className="scroll-mt-1 space-y-2.5 border-t border-slate-800/80 pt-4"
+          >
+            <div className="text-xs font-bold tracking-wider text-cyan-300/90">
+              CORE LAB • QUANTUM TECH
+            </div>
+
+            {/* Passive Core Multiplier Banner */}
+            <div className="rounded-xl border border-amber-500/35 bg-amber-950/30 p-2.5">
+              <div className="flex items-center justify-between text-xs font-bold text-amber-300 sm:text-sm">
+                <span>BANKED QUANTUM CORES</span>
+                <span>{formatCompact(coresBank)} CORES</span>
+              </div>
+              <div className="mt-0.5 text-xs text-amber-200/80">
+                Active Passive Bonus: +
+                {formatCompact(Math.round((damageMult - 1) * 100))}% DMG • +
+                {formatCompact(Math.round((creditMult - 1) * 100))}% CR
+              </div>
+            </div>
+
+            {/* Spendable Quantum Tech Upgrades */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {Object.values(QUANTUM_TECH).map((spec) => {
+                const rank = meta.quantumTech?.[spec.id] || 0;
+                const maxed = rank >= spec.maxRank;
+                const unlocked = isQuantumTechUnlocked(
+                  spec.id,
+                  meta,
+                  currentHull
+                );
+                const prereq = QUANTUM_TECH_PREREQS[spec.id];
+                const cost = getQuantumTechCost(spec.id, rank);
+                const canAfford = !maxed && unlocked && coresBank >= cost;
+
+                const costLines = maxed
+                  ? ["INSTALLED"]
+                  : !unlocked
+                  ? ["LOCKED"]
+                  : [`${formatCompact(cost)} CORES`];
+
+                return (
+                  <DrydockTile
+                    key={spec.id}
+                    tone="amber"
+                    disabled={maxed || !canAfford}
+                    badge={maxed ? "MAX" : `RK ${rank}/${spec.maxRank}`}
+                    title={spec.name}
+                    desc={
+                      unlocked || !prereq ? spec.desc : `REQ: ${prereq.label}`
+                    }
+                    costLines={costLines}
+                    onClick={() => onBuyQuantumTech?.(spec.id)}
+                  />
+                );
+              })}
+            </div>
+          </section>
+
+          {/* SECTION 4: MARKET */}
+          <section
+            ref={marketRef}
+            className="scroll-mt-1 space-y-2.5 border-t border-slate-800/80 pt-4"
+          >
+            <div className="flex items-center justify-between text-xs font-bold tracking-wider text-emerald-300/90">
+              <span>MARKET • CURRENCY EXCHANGE</span>
+              <span>{formatCompact(credits)} CR AVAIL</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {Object.values(MARKETPLACE_EXCHANGES).map((offer) => {
+                const count = meta.marketplaceCounts?.[offer.id] || 0;
+                const cost = getMarketplaceExchangeCost(offer.id, count);
+                const canAfford =
+                  (credits || 0) >= cost.credits &&
+                  (meta.gems || 0) >= cost.gems;
+
+                const rewardParts = [];
+                if (offer.receiveGems > 0) {
+                  rewardParts.push(`+${formatCompact(offer.receiveGems)} GEMS`);
+                }
+                if (offer.receiveCores > 0) {
+                  const coreLabel = offer.receiveCores === 1 ? "CORE" : "CORES";
+                  rewardParts.push(
+                    `+${formatCompact(offer.receiveCores)} ${coreLabel}`
+                  );
+                }
+
+                const costParts = [];
+                if (cost.credits > 0) {
+                  costParts.push(`${formatCompact(cost.credits)} CR`);
+                }
+                if (cost.gems > 0) {
+                  costParts.push(`${formatCompact(cost.gems)} GEMS`);
+                }
+
+                return (
+                  <DrydockTile
+                    key={offer.id}
+                    tone={offer.receiveCores > 0 ? "fuchsia" : "emerald"}
+                    disabled={!canAfford}
+                    badge={`BUY #${count} • RST`}
+                    title={rewardParts.join(" + ")}
+                    desc={offer.title}
+                    costLines={[costParts.join(" + ")]}
+                    onClick={() => onExchangeCurrency?.(offer.id)}
+                  />
+                );
+              })}
+            </div>
+          </section>
         </div>
 
         {/* Footer Actions: 3 exits in loss mode vs. next-round launch in victory mode */}

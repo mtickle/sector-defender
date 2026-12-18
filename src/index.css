@@ -60,3 +60,64 @@
   transform-origin: left;
   animation: shrinkBar 3s linear forwards;
 }
+
+:root {
+  --hud-brightness: 1.04;
+  --hud-contrast: 1.1;
+  --hud-saturate: 1.26;
+  --hud-glow-alpha: 0.28;
+  --hud-rim-alpha: 0.06;
+}
+
+.hud-vivid[data-hud-intensity="std"] {
+  --hud-brightness: 1;
+  --hud-contrast: 1;
+  --hud-saturate: 1;
+  --hud-glow-alpha: 0;
+  --hud-rim-alpha: 0;
+}
+
+.hud-vivid[data-hud-intensity="vivid"] {
+  --hud-brightness: 1.04;
+  --hud-contrast: 1.1;
+  --hud-saturate: 1.26;
+  --hud-glow-alpha: 0.28;
+  --hud-rim-alpha: 0.06;
+}
+
+.hud-vivid[data-hud-intensity="max"] {
+  --hud-brightness: 1.07;
+  --hud-contrast: 1.14;
+  --hud-saturate: 1.4;
+  --hud-glow-alpha: 0.42;
+  --hud-rim-alpha: 0.1;
+}
+
+.hud-vivid {
+  filter:
+    brightness(var(--hud-brightness))
+    contrast(var(--hud-contrast))
+    saturate(var(--hud-saturate));
+}
+
+.hud-vivid :is(button, [class*="border-"]) {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, var(--hud-rim-alpha)),
+    0 0 14px -6px rgba(34, 211, 238, var(--hud-glow-alpha));
+}
+
+.hud-vivid [class*="border-amber-"] {
+  box-shadow: 0 0 16px -6px rgba(251, 191, 36, var(--hud-glow-alpha));
+}
+
+.hud-vivid [class*="border-fuchsia-"] {
+  box-shadow: 0 0 16px -6px rgba(232, 121, 249, var(--hud-glow-alpha));
+}
+
+.hud-vivid [class*="border-emerald-"] {
+  box-shadow: 0 0 16px -6px rgba(52, 211, 153, var(--hud-glow-alpha));
+}
+
+.hud-vivid [class*="border-cyan-"] {
+  box-shadow: 0 0 16px -6px rgba(34, 211, 238, var(--hud-glow-alpha));
+}

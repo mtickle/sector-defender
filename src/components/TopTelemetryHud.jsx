@@ -6,9 +6,11 @@ export function TopTelemetryHud({
   hud,
   meta,
   muted,
+  hudIntensity = "vivid",
   onToggleMute,
   onNewGame,
   onOpenHelp,
+  onCycleHudIntensity,
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -139,6 +141,15 @@ export function TopTelemetryHud({
               }`}
             >
               {confirmReset ? "RESET?" : "NEW"}
+            </button>
+
+            <button
+              type="button"
+              onClick={onCycleHudIntensity}
+              title="Cycle display intensity"
+              className="inline-flex items-center rounded-md border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-cyan-200 transition hover:bg-cyan-500/25 active:scale-[0.98] sm:px-2 sm:text-xs"
+            >
+              HUD: {hudIntensity.toUpperCase()}
             </button>
           </div>
         </div>
