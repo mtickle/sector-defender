@@ -22,6 +22,10 @@ export function DrydockModal({
   postMortem,
   meta,
   credits = 0,
+  autoLaunchSec = 10,
+  autoLaunchPaused = false,
+  onToggleAutoLaunch,
+  recommendedUpgrade = null,
   onUpgradeShip,
   onBuyPerm,
   onBuyWeaponUpgrade,
@@ -44,6 +48,17 @@ export function DrydockModal({
   // Distinguish entering after a loss ("postMortem") vs. after clearing a round ("victory")
   const isLossMode = Boolean(postMortem);
   const activeRound = postMortem?.round ?? roundSummary?.round ?? 1;
+
+  const pauseOnAction =
+    (fn) =>
+    (...args) => {
+      if (!isLossMode && !autoLaunchPaused) {
+        onToggleAutoLaunch?.();
+      }
+      return fn?.(...args);
+    };
+
+  const isShipRec = recommendedUpgrade?.kind === "ship";
 
   const shipCost = getShipLevelUpCost(meta.shipLevel);
   const canUpgradeShip = meta.gems >= shipCost;
@@ -232,7 +247,7 @@ export function DrydockModal({
                     title={spec.name}
                     desc={spec.desc}
                     costLines={costLines}
-                    onClick={() => onBuyWeaponUpgrade?.(spec.id)}
+                    onClick={pauseOnAction(() => onBuyWeaponUpgrade?.(spec.id))}
                   />
                 );
               })}
@@ -251,8 +266,13 @@ export function DrydockModal({
             {/* Ship Chassis Level Up */}
             <div className="flex items-center justify-between gap-2 rounded-xl border border-fuchsia-500/35 bg-slate-950/80 p-2.5">
               <div>
-                <div className="text-xs font-bold text-fuchsia-300 sm:text-sm">
-                  SHIP CHASSIS • LV {meta.shipLevel}
+                <div className="flex items-center gap-1.5 text-xs font-bold text-fuchsia-300 sm:text-sm">
+                  <span>SHIP CHASSIS • LV {meta.shipLevel}</span>
+                  {isShipRec && (
+                    <span className="rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-black tracking-wider text-amber-200">
+                      REC
+                    </span>
+                  )}
                 </div>
                 <div className="mt-0.5 text-xs text-slate-400">
                   +20 Shield, +35 Start CR, +2 Upgrade Caps
@@ -261,7 +281,7 @@ export function DrydockModal({
               <button
                 type="button"
                 disabled={!canUpgradeShip}
-                onClick={onUpgradeShip}
+                onClick={pauseOnAction(onUpgradeShip)}
                 className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition ${
                   canUpgradeShip
                     ? "bg-fuchsia-500 text-slate-950 hover:bg-fuchsia-400 active:scale-[0.98]"
@@ -278,17 +298,20 @@ export function DrydockModal({
                 const rank = meta.permanentUpgrades?.[spec.id] || 0;
                 const cost = getPermUpgradeCost(spec.id, rank);
                 const canAfford = meta.gems >= cost;
+                const isRec =
+                  recommendedUpgrade?.kind === "perm" &&
+                  recommendedUpgrade?.key === spec.id;
 
                 return (
                   <DrydockTile
                     key={spec.id}
                     tone="emerald"
                     disabled={!canAfford}
-                    badge={`RK ${rank}`}
+                    badge={isRec ? `REC • RK ${rank}` : `RK ${rank}`}
                     title={spec.name}
                     desc={spec.desc}
                     costLines={[`${formatCompact(cost)} GEMS`]}
-                    onClick={() => onBuyPerm(spec.id)}
+                    onClick={pauseOnAction(() => onBuyPerm?.(spec.id))}
                   />
                 );
               })}
@@ -311,7 +334,7 @@ export function DrydockModal({
                       title={hull.name}
                       desc={hull.desc}
                       costLines={[selected ? "ACTIVE HULL" : "SELECT HULL"]}
-                      onClick={() => onSelectHull(hull.id)}
+                      onClick={pauseOnAction(() => onSelectHull?.(hull.id))}
                     />
                   );
                 })}
@@ -372,7 +395,7 @@ export function DrydockModal({
                       unlocked || !prereq ? spec.desc : `REQ: ${prereq.label}`
                     }
                     costLines={costLines}
-                    onClick={() => onBuyQuantumTech?.(spec.id)}
+                    onClick={pauseOnAction(() => onBuyQuantumTech?.(spec.id))}
                   />
                 );
               })}
@@ -425,7 +448,9 @@ export function DrydockModal({
                     title={rewardParts.join(" + ")}
                     desc={offer.title}
                     costLines={[costParts.join(" + ")]}
-                    onClick={() => onExchangeCurrency?.(offer.id)}
+                    onClick={pauseOnAction(() =>
+                      onExchangeCurrency?.(offer.id)
+                    )}
                   />
                 );
               })}
@@ -439,6 +464,7 @@ export function DrydockModal({
             <>
               {/* Exit 1: Buy & retry the failed round */}
               <button
+                type="button"
                 onClick={onRetry}
                 className="w-full rounded-xl border border-cyan-900/90 bg-cyan-500/25 py-2 text-sm font-bold tracking-wider text-cyan-200 transition hover:bg-cyan-500/35 active:scale-[0.98]"
               >
@@ -449,6 +475,7 @@ export function DrydockModal({
               <div className="grid grid-cols-2 gap-2">
                 {onClose && (
                   <button
+                    type="button"
                     onClick={onClose}
                     className="rounded-xl border border-slate-800 bg-slate-700/35 py-2 text-xs font-bold tracking-wider text-slate-200 transition hover:bg-slate-700/50 active:scale-[0.98]"
                   >
@@ -457,6 +484,7 @@ export function DrydockModal({
                 )}
                 {onNewGame && (
                   <button
+                    type="button"
                     onClick={onNewGame}
                     className="rounded-xl border border-rose-950 bg-rose-500/20 py-2 text-xs font-bold tracking-wider text-rose-200 transition hover:bg-rose-500/30 active:scale-[0.98]"
                   >
@@ -466,17 +494,44 @@ export function DrydockModal({
               </div>
             </>
           ) : (
-            <button
-              onClick={onNextRound}
-              className="w-full rounded-xl border border-cyan-900/90 bg-cyan-500/25 py-2 text-sm font-bold tracking-wider text-cyan-200 transition hover:bg-cyan-500/35 active:scale-[0.98]"
-            >
-              LAUNCH ROUND {activeRound + 1}
-            </button>
+            <>
+              <div className="text-center text-[11px] text-slate-400">
+                {recommendedUpgrade
+                  ? `Timeout applies REC (${
+                      recommendedUpgrade.kind === "ship"
+                        ? "Ship Chassis"
+                        : recommendedUpgrade.key
+                    }) if affordable`
+                  : "Timeout launches next round"}
+              </div>
+              <div className="flex items-stretch gap-2">
+                <button
+                  type="button"
+                  onClick={onNextRound}
+                  className="flex-1 rounded-xl border border-cyan-900/90 bg-cyan-500/25 py-2 text-sm font-bold tracking-wider text-cyan-200 tabular-nums transition hover:bg-cyan-500/35 active:scale-[0.98]"
+                >
+                  LAUNCH ROUND {activeRound + 1}{" "}
+                  {autoLaunchPaused
+                    ? "(PAUSED)"
+                    : `(${Math.max(0, autoLaunchSec)}s)`}
+                </button>
+                {onToggleAutoLaunch && (
+                  <button
+                    type="button"
+                    onClick={onToggleAutoLaunch}
+                    className="rounded-xl border border-slate-700 bg-slate-800/90 px-3 py-2 text-xs font-bold tracking-wider text-slate-200 transition hover:bg-slate-700 active:scale-[0.98]"
+                  >
+                    {autoLaunchPaused ? "RESUME" : "PAUSE"}
+                  </button>
+                )}
+              </div>
+            </>
           )}
 
           <button
+            type="button"
             disabled={!canPrestige}
-            onClick={onPrestige}
+            onClick={pauseOnAction(onPrestige)}
             className={`w-full rounded-xl border py-2 text-sm font-bold tracking-wider transition ${
               canPrestige
                 ? "border-purple-900/90 bg-purple-500/25 text-purple-200 hover:bg-purple-500/35 active:scale-[0.98]"
