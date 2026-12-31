@@ -16,12 +16,14 @@ import {
 } from "../engine/MetaProgression";
 import { formatCompact } from "../utils/formatters";
 import { DrydockTile } from "./DrydockTile";
+import { EntityCodexSection } from "./EntityCodexDrawer";
 
 export function DrydockModal({
   roundSummary,
   postMortem,
   meta,
   credits = 0,
+  killsByKind = {},
   autoLaunchSec = 10,
   autoLaunchPaused = false,
   onToggleAutoLaunch,
@@ -42,6 +44,7 @@ export function DrydockModal({
   const chassisRef = useRef(null);
   const coresRef = useRef(null);
   const marketRef = useRef(null);
+  const codexRef = useRef(null);
 
   const currentHull = HULL_PROFILES[meta.selectedHull || "VANGUARD"];
 
@@ -131,6 +134,14 @@ export function DrydockModal({
       dotClass: "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]",
       hoverClass: "hover:text-emerald-300",
     },
+    {
+      id: "CODEX",
+      label: "CODEX",
+      ref: codexRef,
+      available: false,
+      dotClass: "",
+      hoverClass: "hover:text-slate-200",
+    },
   ];
 
   const scrollToSection = (sectionRef) => {
@@ -192,7 +203,9 @@ export function DrydockModal({
         {/* Compact Quick-Jump Anchor Bar with Purchase-Available Indicators */}
         <nav
           aria-label="Drydock sections"
-          className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-y border-slate-800/90 py-1.5 font-mono text-[11px] font-bold tracking-wider text-slate-400 sm:text-xs"
+          className="mt-2.5 flex items-center gap-1.5 overflow-x-auto 
+          border-y border-slate-800/90 
+          py-3.5 font-mono text-[10px] font-bold tracking-wider text-slate-400 sm:gap-2 sm:text-xs"
         >
           {jumpLinks.map((item, idx) => (
             <div key={item.id} className="flex items-center gap-2">
@@ -200,7 +213,7 @@ export function DrydockModal({
               <button
                 type="button"
                 onClick={() => scrollToSection(item.ref)}
-                className={`inline-flex items-center gap-1.5 py-0.5 transition ${item.hoverClass}`}
+                className={`shrink-0 inline-flex items-center gap-1.5 py-0.5 transition ${item.hoverClass}`}
               >
                 <span>{item.label}</span>
                 {item.available && (
@@ -456,6 +469,17 @@ export function DrydockModal({
               })}
             </div>
           </section>
+
+          {/* SECTION 5: CODEX */}
+          <section
+            ref={codexRef}
+            className="scroll-mt-1 space-y-2 border-t border-slate-800/80 pt-4"
+          >
+            <div className="text-xs font-bold tracking-wider text-slate-300">
+              CODEX • HOSTILE &amp; ENTITY LOG
+            </div>
+            <EntityCodexSection killsByKind={killsByKind} />
+          </section>
         </div>
 
         {/* Footer Actions: 3 exits in loss mode vs. next-round launch in victory mode */}
@@ -511,11 +535,11 @@ export function DrydockModal({
                   className="flex-1 rounded-xl border border-cyan-900/90 bg-cyan-500/25 py-2 text-sm font-bold tracking-wider text-cyan-200 tabular-nums transition hover:bg-cyan-500/35 active:scale-[0.98]"
                 >
                   LAUNCH ROUND {activeRound + 1}{" "}
-                  {autoLaunchPaused
+                  {/* {autoLaunchPaused
                     ? "(PAUSED)"
-                    : `(${Math.max(0, autoLaunchSec)}s)`}
+                    : `(${Math.max(0, autoLaunchSec)}s)`} */}
                 </button>
-                {onToggleAutoLaunch && (
+                {/* {onToggleAutoLaunch && (
                   <button
                     type="button"
                     onClick={onToggleAutoLaunch}
@@ -523,7 +547,7 @@ export function DrydockModal({
                   >
                     {autoLaunchPaused ? "RESUME" : "PAUSE"}
                   </button>
-                )}
+                )} */}
               </div>
             </>
           )}

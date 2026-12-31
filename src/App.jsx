@@ -155,7 +155,6 @@ function SectorDefenderShell() {
             </div>
           )}
           <SectorCanvas simRef={simRef} aiRef={aiRef} aiEnabled={true} />
-          <EntityCodexDrawer killsByKind={hud.killsByKind} />
         </div>
       </main>
 
@@ -182,6 +181,7 @@ function SectorDefenderShell() {
           onRetry={actions.retryRound}
           onNewGame={actions.newGame}
           onClose={actions.closeDrydock}
+          killsByKind={hud.killsByKind}
         />
       )}
 

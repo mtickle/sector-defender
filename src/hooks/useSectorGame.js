@@ -26,8 +26,6 @@ const HOTKEY_MAP = {
   4: "shield",
 };
 
-const AUTO_LAUNCH_SECONDS = 10;
-
 export function useSectorGame() {
   const [meta, setMeta] = useState(() => loadMeta());
   const audioRef = useRef(null);
@@ -44,8 +42,6 @@ export function useSectorGame() {
   const [roundSummary, setRoundSummary] = useState(null);
   const [postMortem, setPostMortem] = useState(null);
   const [drydockOpen, setDrydockOpen] = useState(false);
-  const [autoLaunchSec, setAutoLaunchSec] = useState(AUTO_LAUNCH_SECONDS);
-  const [autoLaunchPaused, setAutoLaunchPaused] = useState(false);
 
   const metaRef = useRef(meta);
   metaRef.current = meta;
@@ -110,8 +106,6 @@ export function useSectorGame() {
       });
       setRoundSummary(summary);
       setDrydockOpen(true);
-      setAutoLaunchSec(AUTO_LAUNCH_SECONDS);
-      setAutoLaunchPaused(Boolean(summary?.fromLoss));
       syncHud();
     };
 
@@ -128,7 +122,6 @@ export function useSectorGame() {
         return updated;
       });
       setPostMortem(report);
-      setAutoLaunchPaused(true);
       syncHud();
     };
 
@@ -238,7 +231,6 @@ export function useSectorGame() {
             }
         );
         setDrydockOpen(true);
-        setAutoLaunchPaused(true);
       },
 
       closeDrydock: () => {
@@ -252,8 +244,6 @@ export function useSectorGame() {
         setRoundSummary(null);
         setPostMortem(null);
         setDrydockOpen(false);
-        setAutoLaunchSec(AUTO_LAUNCH_SECONDS);
-        setAutoLaunchPaused(false);
         if (simRef.current) {
           simRef.current.lifetimeKillsByKind = {
             ...(freshMeta.lifetimeKillsByKind || {}),
@@ -370,8 +360,6 @@ export function useSectorGame() {
         const latestMeta = metaRef.current;
         setRoundSummary(null);
         setDrydockOpen(false);
-        setAutoLaunchSec(AUTO_LAUNCH_SECONDS);
-        setAutoLaunchPaused(false);
         simRef.current.startRound(nextRoundNum, latestMeta, true);
         syncHud();
       },
@@ -383,8 +371,6 @@ export function useSectorGame() {
         setPostMortem(null);
         setRoundSummary(null);
         setDrydockOpen(false);
-        setAutoLaunchSec(AUTO_LAUNCH_SECONDS);
-        setAutoLaunchPaused(false);
         simRef.current.startRound(currentRound, latestMeta, true);
         syncHud();
       },
@@ -406,8 +392,6 @@ export function useSectorGame() {
         setRoundSummary(null);
         setPostMortem(null);
         setDrydockOpen(false);
-        setAutoLaunchSec(AUTO_LAUNCH_SECONDS);
-        setAutoLaunchPaused(false);
         simRef.current.startRound(1, nextMeta, false);
         audioRef.current?.playLevelUp();
         syncHud();
@@ -434,36 +418,6 @@ export function useSectorGame() {
     return false;
   }, [actions]);
 
-  useEffect(() => {
-    if (
-      !drydockOpen ||
-      !roundSummary ||
-      roundSummary.fromLoss ||
-      autoLaunchPaused
-    ) {
-      return;
-    }
-
-    if (autoLaunchSec <= 0) {
-      applyRecommendedUpgrade();
-      actions.nextRound();
-      return;
-    }
-
-    const id = setTimeout(() => {
-      setAutoLaunchSec((s) => Math.max(0, s - 1));
-    }, 1000);
-
-    return () => clearTimeout(id);
-  }, [
-    drydockOpen,
-    roundSummary,
-    autoLaunchPaused,
-    autoLaunchSec,
-    applyRecommendedUpgrade,
-    actions,
-  ]);
-
   return {
     simRef,
     aiRef,
@@ -473,9 +427,6 @@ export function useSectorGame() {
     roundSummary,
     postMortem,
     drydockOpen,
-    autoLaunchSec,
-    autoLaunchPaused,
-    setAutoLaunchPaused,
     recommendedUpgrade,
     applyRecommendedUpgrade,
     actions,

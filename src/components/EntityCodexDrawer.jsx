@@ -76,17 +76,66 @@ function EntityGlyph({ kind, color }) {
   );
 }
 
-export function EntityCodexDrawer({ killsByKind = {} }) {
-  const [open, setOpen] = useState(false);
+export function EntityCodexSection({ killsByKind = {} }) {
   const totalDestroyed = Object.values(killsByKind).reduce(
-    (sum, n) => sum + n,
+    (sum, n) => sum + (Number(n) || 0),
     0
   );
 
   return (
-    <aside className="fixed right-2.5 top-1/2 z-20 flex -translate-y-1/2 items-center font-mono">
-      {/* Vertical Toggle Tab */}
+    <div className="rounded-xl border border-cyan-500/25 bg-slate-950/80 p-2.5">
+      <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-1.5 text-[10px]">
+        <span className="font-bold tracking-wider text-cyan-300">
+          THREAT SILHOUETTES ({totalDestroyed})
+        </span>
+        <span className="text-slate-400">DESTROYED</span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        {ENTITY_CATALOG.map(({ kind, name, color, role }) => {
+          const count = killsByKind?.[kind] || 0;
+          return (
+            <div
+              key={kind}
+              className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-900/60 px-2 py-1"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <EntityGlyph kind={kind} color={color} />
+                <div className="truncate">
+                  <div className="truncate text-[11px] font-bold text-slate-200">
+                    {name}
+                  </div>
+                  <div className="truncate text-[9px] text-slate-400">
+                    {role}
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-extrabold tabular-nums ${
+                  count > 0 ? "bg-slate-800 text-emerald-300" : "text-slate-500"
+                }`}
+              >
+                {count}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function EntityCodexDrawer({ killsByKind = {} }) {
+  const [open, setOpen] = useState(false);
+  const totalDestroyed = Object.values(killsByKind).reduce(
+    (sum, n) => sum + (Number(n) || 0),
+    0
+  );
+
+  return (
+    <aside className="fixed top-1/2 right-2.5 z-20 flex -translate-y-1/2 items-center font-mono">
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         title="Toggle Entity Codex & Kill Counts"
@@ -98,48 +147,9 @@ export function EntityCodexDrawer({ killsByKind = {} }) {
         </span>
       </button>
 
-      {/* Collapsible Ledger Panel */}
       {open && (
         <div className="w-60 rounded-r-xl rounded-bl-xl border border-cyan-500/35 bg-slate-950/90 p-2.5 shadow-2xl backdrop-blur-md">
-          <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-1.5 text-[10px]">
-            <span className="font-bold tracking-wider text-cyan-300">
-              THREAT SILHOUETTES
-            </span>
-            <span className="text-slate-400">DESTROYED</span>
-          </div>
-
-          <div className="max-h-none space-y-1.5 overflow-y-auto pr-0.5">
-            {ENTITY_CATALOG.map(({ kind, name, color, role }) => {
-              const count = killsByKind[kind] || 0;
-              return (
-                <div
-                  key={kind}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-900/60 px-2 py-1"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <EntityGlyph kind={kind} color={color} />
-                    <div className="truncate">
-                      <div className="truncate text-[11px] font-bold text-slate-200">
-                        {name}
-                      </div>
-                      <div className="truncate text-[9px] text-slate-400">
-                        {role}
-                      </div>
-                    </div>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-extrabold tabular-nums ${
-                      count > 0
-                        ? "bg-slate-800 text-emerald-300"
-                        : "text-slate-500"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          <EntityCodexSection killsByKind={killsByKind} />
         </div>
       )}
     </aside>
