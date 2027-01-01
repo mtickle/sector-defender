@@ -3,7 +3,6 @@ import { useSectorGame } from "./hooks/useSectorGame";
 import { SectorCanvas } from "./components/SectorCanvas";
 import { TopTelemetryHud } from "./components/TopTelemetryHud";
 import { UpgradeDock } from "./components/UpgradeDock";
-import { EntityCodexDrawer } from "./components/EntityCodexDrawer";
 import { DrydockModal } from "./components/DrydockModal";
 import { GameOverModal } from "./components/GameOverModal";
 import { HelpModal } from "./components/HelpModal";
@@ -12,6 +11,8 @@ import { musicController } from "@audio/MusicController";
 
 const HUD_MODES = ["std", "vivid", "max"];
 const HUD_STORAGE_KEY = "sector_defender_hud_intensity_v1";
+const TITLE_CLASS =
+  "font-mono text-4xl font-black tracking-[0.22em] text-transparent bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 bg-clip-text drop-shadow-[0_0_18px_rgba(251,146,60,0.35)] sm:text-6xl";
 
 function SectorDefenderShell() {
   const {
@@ -23,9 +24,6 @@ function SectorDefenderShell() {
     roundSummary,
     postMortem,
     drydockOpen,
-    autoLaunchSec,
-    autoLaunchPaused,
-    setAutoLaunchPaused,
     recommendedUpgrade,
     actions,
   } = useSectorGame();
@@ -44,13 +42,9 @@ function SectorDefenderShell() {
   });
 
   useEffect(() => {
-    const onFirstGesture = () => {
-      musicController.unlock();
-    };
-
+    const onFirstGesture = () => musicController.unlock();
     window.addEventListener("pointerdown", onFirstGesture, { once: true });
     window.addEventListener("keydown", onFirstGesture, { once: true });
-
     return () => {
       window.removeEventListener("pointerdown", onFirstGesture);
       window.removeEventListener("keydown", onFirstGesture);
@@ -82,10 +76,16 @@ function SectorDefenderShell() {
     });
   };
 
+  const shieldsLow =
+    !hud?.isBonusMeteorRound &&
+    !hud?.gameOver &&
+    (hud?.maxShield ?? 0) > 0 &&
+    (hud?.shield ?? 0) / hud.maxShield < 0.4;
+
   return (
     <div
       data-hud-intensity={hudIntensity}
-      className="hud-vivid relative flex h-dvh w-screen flex-col justify-between overflow-hidden bg-slate-950 text-slate-100 select-none"
+      className="relative flex h-dvh w-screen flex-col justify-between overflow-hidden bg-slate-950 text-slate-100 select-none"
     >
       {!started && (
         <button
@@ -98,19 +98,15 @@ function SectorDefenderShell() {
           className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-slate-950/95 px-6 text-center backdrop-blur-sm"
         >
           <div className="relative border-x-2 border-cyan-400/60 px-8 py-5 shadow-[0_0_40px_rgba(6,182,212,0.16)]">
-            <div className="font-mono text-4xl font-black tracking-[0.22em] text-transparent bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 bg-clip-text drop-shadow-[0_0_18px_rgba(251,146,60,0.35)] sm:text-6xl">
-              SECTOR
-            </div>
-            <div className="font-mono text-4xl font-black tracking-[0.22em] text-transparent bg-gradient-to-b from-amber-200 via-amber-400 to-orange-500 bg-clip-text drop-shadow-[0_0_18px_rgba(251,146,60,0.35)] sm:text-6xl">
-              DEFENDER
-            </div>
+            <div className={TITLE_CLASS}>SECTOR</div>
+            <div className={TITLE_CLASS}>DEFENDER</div>
           </div>
-
           <span className="animate-pulse rounded-md border border-cyan-400/50 bg-cyan-950/70 px-6 py-2 font-mono text-xs font-bold tracking-[0.28em] text-cyan-200">
             CLICK TO BEGIN
           </span>
         </button>
       )}
+
       <TopTelemetryHud
         hud={hud}
         meta={meta}
@@ -125,24 +121,30 @@ function SectorDefenderShell() {
       <main className="relative z-10 mx-auto flex min-h-0 w-full max-w-2xl flex-1 items-center justify-center px-2 py-1.5 sm:px-3 sm:py-2">
         <div
           className={`relative flex h-full w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-950/90 transition-colors ${
-            hud.isBonusMeteorRound
+            hud?.isBonusMeteorRound
               ? "border-rose-500/75 shadow-[0_0_35px_rgba(244,63,94,0.28)]"
               : "border-cyan-500/35 shadow-[0_0_30px_rgba(6,182,212,0.12)]"
           }`}
         >
-          {!hud.isBonusMeteorRound &&
-            !hud.gameOver &&
-            hud.maxShield > 0 &&
-            hud.shield / hud.maxShield < 0.4 && (
-              <div className="pointer-events-none absolute top-2 right-2 z-10 animate-pulse rounded-md border border-rose-400/70 bg-rose-950/90 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-rose-200 backdrop-blur-sm sm:top-2.5 sm:right-2.5">
-                SHIELDS LOW
-              </div>
-            )}
-          <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded-md border border-amber-400/35 bg-slate-950/80 px-2 py-0.5 font-mono text-xs font-bold text-amber-300 backdrop-blur-sm sm:bottom-2.5 sm:left-2.5">
-            P:{meta.prestigeCount ?? 0}
+          {shieldsLow && (
+            <div className="pointer-events-none absolute top-2 right-2 z-10 animate-pulse rounded-md border border-rose-400/70 bg-rose-950/90 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-rose-200 backdrop-blur-sm sm:top-2.5 sm:right-2.5">
+              SHIELDS LOW
+            </div>
+          )}
+
+          <div className="pointer-events-none absolute bottom-2 left-2 z-10 flex items-center gap-1.5 font-mono text-xs font-bold sm:bottom-2.5 sm:left-2.5">
+            <div className="rounded-md border border-amber-400/35 bg-slate-950/80 px-2 py-0.5 text-amber-300 backdrop-blur-sm">
+              P:{meta.prestigeCount ?? 0}
+            </div>
+            {(meta?.quantumTech?.autoUpgrader || 0) > 0 &&
+              meta?.autoBuyEnabled !== false && (
+                <div className="rounded-md border border-emerald-400/45 bg-emerald-950/85 px-2 py-0.5 tracking-wider text-emerald-300 backdrop-blur-sm">
+                  AUTO
+                </div>
+              )}
           </div>
 
-          {hud.mutator && hud.mutator.id !== "STANDARD" && (
+          {hud?.mutator && hud.mutator.id !== "STANDARD" && (
             <div
               title={hud.mutator.desc}
               className={`pointer-events-none absolute right-2 bottom-2 z-10 rounded-md border px-2 py-0.5 font-mono text-xs font-bold tracking-tight backdrop-blur-sm sm:right-2.5 sm:bottom-2.5 ${
@@ -154,6 +156,7 @@ function SectorDefenderShell() {
               {hud.mutator.name}
             </div>
           )}
+
           <SectorCanvas simRef={simRef} aiRef={aiRef} aiEnabled={true} />
         </div>
       </main>
@@ -162,14 +165,12 @@ function SectorDefenderShell() {
 
       {drydockOpen && roundSummary && (
         <DrydockModal
-          autoLaunchSec={autoLaunchSec}
-          autoLaunchPaused={autoLaunchPaused}
-          onToggleAutoLaunch={() => setAutoLaunchPaused((prev) => !prev)}
           recommendedUpgrade={recommendedUpgrade}
           roundSummary={roundSummary}
           postMortem={postMortem}
           meta={meta}
-          credits={hud.credits || 0}
+          credits={hud?.credits || 0}
+          killsByKind={hud?.killsByKind ?? {}}
           onUpgradeShip={actions.upgradeShip}
           onBuyPerm={actions.buyPermUpgrade}
           onBuyWeaponUpgrade={actions.buyWeaponUpgrade}
@@ -181,7 +182,6 @@ function SectorDefenderShell() {
           onRetry={actions.retryRound}
           onNewGame={actions.newGame}
           onClose={actions.closeDrydock}
-          killsByKind={hud.killsByKind}
         />
       )}
 

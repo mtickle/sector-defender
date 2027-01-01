@@ -25,6 +25,8 @@ import { resolveProjectileCollisions, killEntity } from "./CombatResolver";
 import { formatCompact } from "../utils/formatters";
 
 const HOSTILE_VIEWPORT_INSET = 16;
+const AUTO_UPGRADE_PRIORITY = ["damage", "fireRate", "shield", "turnSpeed"];
+const AUTO_UPGRADE_TOAST_COOLDOWN = 0.85;
 
 export class SectorSimulation {
   constructor(audio, meta = loadMeta()) {
@@ -241,6 +243,7 @@ export class SectorSimulation {
   startRound(roundNumber = 1, meta = this.meta, preserveLoadout = true) {
     this.meta = meta;
     this.round = roundNumber;
+    this.autoUpgradeToastCooldown = 0;
 
     // Periodic Red Alert Credit-Only Meteor Shower
     const interval = ECONOMY_RULES.bonusMeteorRoundInterval || 5;
@@ -446,7 +449,7 @@ export class SectorSimulation {
     return getTacticalUpgradeCost(key, this.upgrades[key] || 0);
   }
 
-  buyUpgrade(key, silent = false) {
+  buyUpgrade(key, silent = false, toastText = null) {
     if (!(key in TACTICAL_UPGRADES) || !(key in this.upgrades)) {
       return false;
     }
@@ -472,7 +475,7 @@ export class SectorSimulation {
       this._spawnFloatingText(
         this.width / 2,
         this.height / 2 - 40,
-        `${TACTICAL_UPGRADES[key].title} LV ${this.upgrades[key]}`,
+        toastText ?? `${TACTICAL_UPGRADES[key].title} LV ${this.upgrades[key]}`,
         "#34d399"
       );
     }
@@ -596,20 +599,40 @@ export class SectorSimulation {
     }
   }
 
-  _updateAutoSystems(clampedDt) {
-    // Auto-Quartermaster Quantum Tech (buys the 4 tactical Credit upgrades)
+  _tryAutoQuartermaster() {
     if (
-      (this.meta?.quantumTech?.autoUpgrader || 0) > 0 &&
-      this.meta?.autoBuyEnabled !== false
+      (this.meta?.quantumTech?.autoUpgrader || 0) <= 0 ||
+      this.meta?.autoBuyEnabled === false
     ) {
-      const priorityKeys = ["damage", "fireRate", "shield", "turnSpeed"];
-      for (const key of priorityKeys) {
-        if (!this.isMaxed(key) && this.credits >= this.getUpgradeCost(key)) {
-          this.buyUpgrade(key, true);
-          break;
-        }
-      }
+      return;
     }
+
+    for (const key of AUTO_UPGRADE_PRIORITY) {
+      if (this.isMaxed(key) || this.credits < this.getUpgradeCost(key)) {
+        continue;
+      }
+      const showToast = (this.autoUpgradeToastCooldown || 0) <= 0;
+      const nextLevel = (this.upgrades[key] || 0) + 1;
+      const toastText = showToast
+        ? `AUTO ${TACTICAL_UPGRADES[key].title} LV ${nextLevel}`
+        : null;
+
+      if (this.buyUpgrade(key, !showToast, toastText) && showToast) {
+        this.autoUpgradeToastCooldown = AUTO_UPGRADE_TOAST_COOLDOWN;
+      }
+      break;
+    }
+  }
+
+  _updateAutoSystems(clampedDt) {
+    if (this.autoUpgradeToastCooldown > 0) {
+      this.autoUpgradeToastCooldown = Math.max(
+        0,
+        this.autoUpgradeToastCooldown - clampedDt
+      );
+    }
+
+    this._tryAutoQuartermaster();
 
     // Autonomous Heat-Seeking Missile Pods
     if (this.upgrades.missiles > 0) {
